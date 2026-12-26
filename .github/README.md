@@ -25,15 +25,18 @@
 All the real work behind this plugin is **[FX Unleashed](https://github.com/fxunleashed/fx-unleashed)** by
 **ziadkadry99** and its contributors: the plugin itself, Unleashed mode and its custom firmware, the dash format and
 designer, the library, the lights engine and everything else. Its website is **[fxunleashed.com](https://fxunleashed.com)**.
-This edition follows each FX Unleashed release (currently **0.7.6**) and adds the changes below on top. Its versions add
-a digit to the original's: **0.7.61** is FX Unleashed 0.7.6 with this edition's first update, 0.7.62 the next, 0.7.70
-the first on FX Unleashed 0.7.7.
+This edition follows each FX Unleashed release. **Enhanced 0.8.10** is based on **FX Unleashed 0.8.1**.
+The last digit identifies the Enhanced revision.
 
 For setup, the custom firmware, dashes, the library and everything not listed here, the original documentation applies:
 its **[README](../README.md)**, its **[setup guide](../docs/setup.md)** and its website. Every change of this edition is
 listed in [CHANGES-ENHANCED.md](../CHANGES-ENHANCED.md).
 
 ## [Dashes and tools](https://github.com/skuldgerry/fx-unleashed-dashes)
+
+The wheel can check for changes 60 times a second. Enhanced adds optional [per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
+for expensive readouts. Gear changes, warning visibility and colour thresholds can still respond on the next tick.
+The actual rate depends on SimHub's data, the dash and the wheel.
 
 My dashes for the FX Pro's screen (replicas of iRacing GT3 displays and a default dash based on the Lovely Dashboard)
 and my lights profile, ready to import into the plugin.

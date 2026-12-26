@@ -47,7 +47,7 @@ namespace User.FXProRpmSync
             "Originals", "ScreensOriginals", "Base.Originals",
             // the wheel's firmware and the screen's state
             "Usb.FirmwareConfirmed", "Usb.ScreenFlashes", "Usb.ScreenCheck", "Usb.ScreenCheckWhen", "Usb.ScreenFirmwareAck",
-            "Usb.ScreenRamDrive", "Usb.ScreenRam",
+            "Usb.ScreenRamDrive", "Usb.ScreenRam", "Usb.FastLink", "Usb.FastLinkSpeed", "Usb.ScreenGate",
             // where things are reached from, and the local server
             "SimProUrl", "Updates.Repo", "Usb.LibraryUrl", "Usb.DesignerServer", "Usb.DesignerPort",
             // what was accepted, installed and seen here

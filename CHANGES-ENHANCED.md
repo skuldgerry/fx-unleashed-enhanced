@@ -5,8 +5,15 @@ releases. Changed by [skuldgerry](https://github.com/skuldgerry) from 2026-10-12
 (GPL-3.0 or later, see [LICENSE](LICENSE) and [NOTICE](NOTICE)). The DLL (`User.FXProRpmSync.dll`) and the plugin class keep
 their names, so SimHub keeps its activation and control bindings; only the name it shows changes.
 
-Based on FX Unleashed 0.7.6. Versions add a digit to the original's: 0.7.61 is FX Unleashed 0.7.6 with this edition's
-first update.
+Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanced revision.
+
+## 0.8.10
+
+- Merged [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed/commit/0c1afc837ae774a80c0ba4ad464e1198a13b52c4), including the USB button fixes, dash rates up to 60 Hz, arc gauges, support for the faster link, the FX 24 dash and script folder lookup.
+- Added optional `UpdateHz` for values and bars. The renderer groups slower readouts and keeps gear and warning transitions responsive. Existing dashes need no conversion.
+- The designer's frame counters distinguish update ticks from ticks with drawing commands. The wheel status reports the active dash, game input, RAM loading and automatic rate reduction.
+- Settings backups carry frame rate preferences. Link speed, fast link and screen gate settings stay with the local wheel.
+- The release script defaults to the Enhanced repository, SimHub 9.11 and wheel patch build 9.
 
 ## 0.7.62
 

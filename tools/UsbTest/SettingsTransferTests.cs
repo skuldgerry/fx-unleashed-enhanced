@@ -24,6 +24,8 @@ static class SettingsTransferTests
         s.Usb.CarDashes["IRacing | bmwm4gt3"] = new UsbCarDash { CarKey = "IRacing | bmwm4gt3", Dashes = new List<string> { DashRef.Custom("bmw-m4-gt3-iracing") } };
         s.Usb.ButtonLeds[4] = 17;
         s.Usb.LedCeiling = 55;
+        s.Usb.FrameRateLimit = 60;
+        s.Usb.DashFrameRates["bmw-m4-gt3-iracing"] = 30;
         s.Usb.Wheels["gtneo"] = new WheelSettings { LightPreset = "x", TurnedOffSimHubDevice = true };
         // this PC's
         s.Originals["P1"] = "{}";
@@ -33,6 +35,9 @@ static class SettingsTransferTests
         s.Updates.Repo = repo;
         s.Usb.FirmwareConfirmed = true;
         s.Usb.ScreenRamDrive = true;
+        s.Usb.FastLink = false;
+        s.Usb.FastLinkSpeed = 512000;
+        s.Usb.ScreenGate = true;
         s.Usb.ScreenFlashes.Add(new ScreenFlashRecord { ImageId = "img", Mode = "ramfs", Result = "ok" });
         s.Usb.LibraryUrl = "https://example.invalid/lib";
         s.Usb.TurnedOffSimHubDevice = true;
@@ -70,6 +75,8 @@ static class SettingsTransferTests
         SettingsTransfer.ExportTo(jsonPath, export, simhub, false);
         var read = SettingsTransfer.Read(jsonPath);
         var back = read.Settings.ToObject<FXProRpmSyncSettings>();
+        Check("frame limits travel with the dashes", back.Usb.FrameRateLimit == 60 && back.Usb.LimitFor("bmw-m4-gt3-iracing") == 30);
+        Check("screen link settings do not travel", body["Usb"]["FastLink"] == null && body["Usb"]["FastLinkSpeed"] == null && body["Usb"]["ScreenGate"] == null);
         Check("a person's own settings come back whole", back.Mode == WheelMode.Unlocked && back.Overrides.ContainsKey("IRacing | bmwm4gt3") && back.Usb.UserLights.Count == 1 && back.Usb.UserLights[0].Name == "Mine"
               && back.Usb.CarDashes["IRacing | bmwm4gt3"].Dashes[0] == "c:bmw-m4-gt3-iracing" && back.Usb.ButtonLeds[4] == 17 && back.Usb.LedCeiling == 55 && back.Usb.Wheels["gtneo"].LightPreset == "x");
         Check("the summary counts them", read.Count("Usb.UserLights") == 1 && read.Count("Usb.CarDashes") == 1 && read.Count("Overrides") == 1 && read.Count("Nothing.Here") == 0);
@@ -79,7 +86,11 @@ static class SettingsTransferTests
         edited["Settings"]["Updates"]["Repo"] = "evil/repo";
         edited["Settings"]["SimProUrl"] = "http://evil.invalid";
         edited["Settings"]["Usb"]["FirmwareConfirmed"] = true;
+        edited["Settings"]["Usb"]["FastLink"] = true;
+        edited["Settings"]["Usb"]["FastLinkSpeed"] = 921600;
+        edited["Settings"]["Usb"]["ScreenGate"] = false;
         var fromEdited = SettingsTransfer.Read(Write(root, "edited.json", edited)).Settings;
+        Check("an edited file cannot change the screen link", fromEdited["Usb"]["FastLink"] == null && fromEdited["Usb"]["FastLinkSpeed"] == null && fromEdited["Usb"]["ScreenGate"] == null);
         Check("a file edited by hand still can't set where updates come from, SimPro's address or the firmware tick",
               SettingsTransfer.Find(fromEdited, "Updates.Repo") == null && fromEdited["SimProUrl"] == null && SettingsTransfer.Find(fromEdited, "Usb.FirmwareConfirmed") == null);
 
@@ -156,6 +167,7 @@ static class SettingsTransferTests
         var copy = Path.Combine(data, "settings-backup-before-import-20261012-200000.json");
         Check("the start applies it and says so", said != null && said.StartsWith("Settings imported") && SettingsTransfer.Pending(simhub) == null, said ?? "null");
         Check("the settings from before are copied aside first", File.Exists(copy) && File.ReadAllText(copy) == before);
+        Check("the local screen link survives an import", !after.Usb.FastLink && after.Usb.FastLinkSpeed == 512000 && after.Usb.ScreenGate);
         Check("the imported settings are in", after.Usb.UserLights.Count == 1 && after.Usb.LedCeiling == 55 && after.Usb.ButtonLeds[4] == 17 && after.Usb.ActiveWheel == "fxpro");
         Check("this PC's own fields stay", after.Updates.Repo == "mine/repo" && after.SimProUrl == "http://127.0.0.1:4999/x" && after.Originals.ContainsKey("P1") && after.Base.Originals.ContainsKey("B1")
               && after.Usb.FirmwareConfirmed && after.Usb.ScreenRamDrive && after.Usb.ScreenFlashes.Count == 1 && after.Usb.LibraryUrl == "https://example.invalid/lib");

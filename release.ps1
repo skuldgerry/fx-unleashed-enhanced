@@ -15,11 +15,11 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)][string]$Version,
     [int]$Beta = 0,
-    [string]$Repo = "fxunleashed/fx-unleashed",
+    [string]$Repo = "skuldgerry/fx-unleashed-enhanced",
     [string]$NotesFile,
-    [string]$MinSimHub = "9.0",
-    [int]$FirmwareMin = 6,
-    [int]$FirmwareRecommended = 6,
+    [string]$MinSimHub = "9.11",
+    [int]$FirmwareMin = 9,
+    [int]$FirmwareRecommended = 9,
     [switch]$SkipTests,
     [switch]$Publish,
     # the notes file as it is, only the changes (FX Unleashed Enhanced: the README has the disclaimer and the firmware)
@@ -47,7 +47,7 @@ $dll = Join-Path $PSScriptRoot "bin\Release\net48\User.FXProRpmSync.dll"
 $built = (Get-Item $dll).VersionInfo.ProductVersion -replace '\+.*$', ''
 if ($built -ne $full) { throw "the built DLL says $built, not $full" }
 if (-not $SkipTests) {
-    dotnet build (Join-Path $PSScriptRoot "tools\UsbTest\UsbTest.csproj") -c Release -nologo -v q
+    dotnet build (Join-Path $PSScriptRoot "tools\UsbTest\UsbTest.csproj") -c Release -p:DeployToSimHub=false -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "UsbTest build failed" }
     $out = Join-Path $env:TEMP "fxu-release-tests"
     # the exit code decides; log4net's harmless stderr line must not stop the script (PowerShell 5.1 wraps it as an error)
