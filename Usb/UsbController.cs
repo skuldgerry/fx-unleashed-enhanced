@@ -970,8 +970,7 @@ namespace User.FXProRpmSync
         public static bool SlowData => DataHz > 0 && DataHz < 20;
 
         /// <summary>
-        /// How often this dash is updated: its own rate (one that names none: 60 where the wheel shows what the screen has
-        /// answered, so an update never goes before the last is done; 10 elsewhere, as ever), at most the user's limit
+        /// How often this dash is updated: its own rate (60 when unspecified), at most the user's limit
         /// for it, and at most 10 while SimHub's data comes 10 times a second (not in the demo, which has its own).
         /// </summary>
         public int RateFor(DashDefinition d, bool ownData)
@@ -1243,8 +1242,9 @@ namespace User.FXProRpmSync
         public static bool? GateOverride;
         private int gateTimeouts; private long gateMarkers; private bool screenStuckLogged;
         private long dashUpdates;
-        /// <summary>Dash updates drawn since the plugin started, and the rate of the dash showing (diagnostics; read without asking the wheel anything).</summary>
-        public static long DashUpdatesTotal; public static int DashRateNow;
+        /// <summary>Update ticks and ticks that emitted screen commands since startup. Neither counts LCD refreshes.</summary>
+        public static long DashUpdatesTotal, DashDrawsTotal;
+        public static int DashRateNow;
         public static bool GateProbe;
         /// <summary>Testing (`/api/wheel/link?as=9`): the wheel's patch build is taken to be at most this.</summary>
         public static int MaxBuild = int.MaxValue;
@@ -2388,9 +2388,12 @@ namespace User.FXProRpmSync
                 renderer.DrawCounts = drew;
                 screen?.WantMarker();
                 double probeModel0 = screen?.ModelSeconds ?? 0; long probeCmds0 = screen?.Commands ?? 0;
-                renderer.Update(v, now);
+                renderer.Update(v, now, lastDash);
                 renderer.DrawCounts = null;
-                dashUpdates++; DashUpdatesTotal++; DashRateNow = DashRate;
+                dashUpdates++;
+                if ((screen?.Commands ?? 0) > probeCmds0) Interlocked.Increment(ref DashDrawsTotal);
+                Interlocked.Increment(ref DashUpdatesTotal);
+                DashRateNow = DashRate;
                 screen?.SendMarker();
                 // diagnostics (`/api/wheel/frames?probe=1`): wait here for the screen's answer and note how long the update
                 // took it, next to what the model says for the same commands

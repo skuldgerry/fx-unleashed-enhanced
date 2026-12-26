@@ -43,7 +43,7 @@ namespace User.FXProRpmSync
                 ["Elements"] = "list, drawn in order (later on top)", ["Images"] = "name -> base64 PNG (or JPEG; a GIF gives its first frame), for image elements",
                 ["Source"] = "where an import came from", ["ScriptsFolder"] = "JavaScript helpers for js: bindings",
                 ["PagedBindings"] = "true: only the formulas of the pages shown are read (dashes with many pages and hundreds of formulas)",
-                ["FrameRate"] = "updates a second: 10 (default), 15, 30 or 60. The bytes a second stay the same, so a fast dash must change in small steps (numbers on flat colour, bars); fxdash verify runs at this rate",
+                ["FrameRate"] = "updates a second: 10, 15, 30 or 60. Set explicitly for reproducible verification. When absent, verify uses 10 and the wheel requests 60 subject to settings, available data and automatic pacing.",
                 ["Pages"] = "optional: names of the pages the driver flips through (Next / Previous page); an element is on page N with \"page:N\" (0 = the first) in Visible, on every page without one. Saved as format 3 only when used",
                 ["PageSets"] = "optional: more sets of pages, each flipped on its own (parts of a dash that flip separately: fuel, lap times, tyres): [{Name, Pages: [names]}]; the first is set 2, its elements carry \"page2:N\", then \"page3:N\", \"page4:N\". Next / Previous page flip every set, Next / Previous page 2-4 one set each. Saved as format 4 only when used",
                 ["FormatVersion"] = "2, 3 for a dash with pages, 4 with more sets of pages (PageSets); older plugins refuse a newer format rather than show every page at once",
@@ -65,6 +65,7 @@ namespace User.FXProRpmSync
             commonFields = new Dictionary<string, string>
             {
                 ["Type"] = "see elementTypes", ["Name"] = "for messages and the designer",
+                ["UpdateHz"] = "optional for value and bar (Enhanced): 1 to 60 samples per second, 0 follows the dash. Gear, visibility and colour thresholds bypass sampling.",
                 ["X,Y,W,H"] = "box in screen pixels (0,0 = top left of 800x480)",
                 ["Visible"] = "condition(s): a binding or list of bindings, all must be true (number != 0, true, non-empty text); \"page:N\" = only on page N (\"page2:N\"... of another set of pages)",
                 ["ColorBind"] = "binding giving a colour (#RRGGBB, #AARRGGBB, name) or a number mapped through ColorStops",

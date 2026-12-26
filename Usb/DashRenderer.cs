@@ -172,6 +172,10 @@ namespace User.FXProRpmSync
             public double Cost = -1;
             public long FrameBytes;
             public int Waited;
+            public long LastSample = long.MinValue;
+            public double SampleOffset;
+            public int ColourBand = -1;
+            public bool Gear;
         }
 
         /// <summary>
@@ -216,7 +220,12 @@ namespace User.FXProRpmSync
                 {
                     case "rect": case "ellipse": case "box": case "gradient": case "image": n.Kind = "shape"; break;
                     case "label": n.Kind = "label"; n.Text = e.Text ?? ""; break;
-                    case "value": n.Kind = "value"; break;
+                    case "value":
+                        n.Kind = "value";
+                        string binding = DashValues.Alias(e.Bind) ?? e.Bind;
+                        n.Gear = e.Format == "gear" || string.Equals(binding, "gear", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(binding, "gearText", StringComparison.OrdinalIgnoreCase);
+                        break;
                     case "bar": n.Kind = "bar"; break;
                     case "deltabar":
                         n.Kind = "deltabar";
@@ -247,6 +256,16 @@ namespace User.FXProRpmSync
                     }
             }
             dynamic.Sort((a, b) => a.Index.CompareTo(b.Index));
+            // Stagger the slower fields across the fast samples. With a 30 Hz speed and three 10 Hz
+            // numbers, each speed tick gets one extra number instead of all three competing for bytes.
+            int fastest = dynamic.Where(n => !n.Gear).Select(n => n.E.UpdateHz).DefaultIfEmpty().Max();
+            int slow = 0;
+            foreach (var n in dynamic)
+            {
+                int hz = n.E.UpdateHz;
+                if (!n.Gear && hz > 0 && hz < fastest && fastest % hz == 0)
+                    n.SampleOffset = (slow++ % (fastest / hz)) / (double)fastest;
+            }
             staticPx = quantPx = BuildStatic();
             foreach (var n in dynamic) n.StaticBg = Uniform(staticPx, Width, Clip(n.R));
         }
@@ -1522,32 +1541,60 @@ namespace User.FXProRpmSync
         internal Action<string> Trace;
 
         /// <summary>Redraws what changed, as one frame. `now` in seconds.</summary>
-        public void Update(DashValues v, double now)
+        public void Update(DashValues v, double now) => Update(v, now, now);
+
+        // The controller runs on a fixed grid. Use the scheduled time for sampling so a thread waking a
+        // millisecond early cannot duplicate a tick or skip one. Popups still use actual elapsed time.
+        internal void Update(DashValues v, double now, double tick)
         {
             hold.Begin();
-            try { UpdateCore(v, now); }
+            try { UpdateCore(v, now, tick); }
             finally { hold.End(); screen.Flush(); }
         }
 
-        private void UpdateCore(DashValues v, double now)
+        private void UpdateCore(DashValues v, double now, double tick)
         {
             current = v;
             if (byIndex == null) { byIndex = new Node[def.Elements.Count]; foreach (var n in dynamic) byIndex[n.Index] = n; foreach (var n in popups) byIndex[n.Index] = n; }
             foreach (var p in popups) CheckPopup(p, v, now);
 
             // What each dynamic element wants to show now
+            HeldBack = 0;
             List<(Node N, bool Visible, string Key, Color Colour, string Text, int FillEnd)> plain = null;
             foreach (var n in dynamic)
             {
                 var was = (N: n, n.Visible, n.Key, n.Colour, n.Text, n.FillEnd);
                 Evaluate(n, v);
                 n.FrameBytes = 0;
+                // Expensive numbers share a clock. Read the latest value on each tick, never a queue of
+                // old samples. Changes of visibility, gear, missing data or colour band bypass this clock.
+                bool plainChange = !Unbudgeted && n.Shown && was.Visible && n.Visible && n.Sent == was.Key && n.Key != was.Key && !n.Gear;
+                if (n.E.UpdateHz > 0 && n.E.UpdateHz < 60 && (n.Kind == "value" || n.Kind == "bar") && !n.Gear && !v.Preview)
+                {
+                    long sample = (long)Math.Floor((tick - n.SampleOffset) * n.E.UpdateHz + 1e-6);
+                    int band = ColourBand(n.E, v);
+                    if ((was.Colour != n.Colour && (band < 0 || band != n.ColourBand))
+                        || (n.Kind == "value" && (was.Text == n.E.Empty || n.Text == n.E.Empty)))
+                        plainChange = false;
+                    if (plainChange && n.LastSample == sample && (n.Waited == 0 || n.Waited < MaxWaitUpdates))
+                    {
+                        if (n.Waited > 0) n.Waited++;
+                        n.Text = was.Text;
+                        n.Colour = was.Colour;
+                        n.FillEnd = was.FillEnd;
+                        n.Key = was.Key;
+                        HeldBack++;
+                        continue;
+                    }
+                    n.LastSample = sample;
+                    n.ColourBand = band;
+                    if (!plainChange) n.Waited = 0;
+                }
                 // a plain change of something that's on the screen and stays: what the frame budget may hold back
-                if (FrameBudgetBytes > 0 && !Unbudgeted && (n.Kind == "value" || n.Kind == "bar" || n.Kind == "label") && n.Shown && was.Visible && n.Visible
-                    && n.Sent == was.Key && n.Key != was.Key && n.E.Format != "gear" && n.E.Bind != "gear")
+                if (FrameBudgetBytes > 0 && plainChange && (n.Kind == "value" || n.Kind == "bar" || n.Kind == "label"))
                     (plain ?? (plain = new List<(Node, bool, string, Color, string, int)>())).Add(was);
             }
-            HeldBack = 0; Unbudgeted = false;
+            Unbudgeted = false;
             if (plain != null) Govern(plain);
             int dim = 0;
             foreach (var n in dims) { Evaluate(n, v); if (n.Visible) dim = Math.Max(dim, Math.Max(0, Math.Min(95, n.E.Opacity))); }
@@ -1891,6 +1938,18 @@ namespace User.FXProRpmSync
                     break;
                 }
             }
+        }
+
+        // A temperature gradient may change shade every frame even when its rounded text hasn't changed.
+        // Count passed stops independently of their order. A warning at a stop still goes out immediately.
+        private static int ColourBand(DashElement e, DashValues v)
+        {
+            if (e.ColorStops == null || e.ColorBind != e.Bind || e.PositiveColor != null || e.NegativeColor != null) return -1;
+            double? x = v.Number(e.ColorBind);
+            if (!x.HasValue) return -1;
+            int band = 0;
+            foreach (var stop in e.ColorStops) if (x.Value >= stop.Value) band++;
+            return band;
         }
 
         /// <summary>The element's colour now: ColorBind (a colour, or a number through ColorStops) or its Color.</summary>
@@ -3040,6 +3099,8 @@ namespace User.FXProRpmSync
             foreach (var e in def.Elements)
             {
                 if (!known.Contains(e.Type ?? "")) { Add("error", e, $"unknown type \"{e.Type}\""); continue; }
+                if (e.UpdateHz != 0 && ((e.Type != "value" && e.Type != "bar") || e.UpdateHz < 1 || e.UpdateHz > 60))
+                    Add("error", e, "UpdateHz is for a value or bar and must be 1 to 60, or 0 to follow the dash");
                 var r = new Rectangle(e.X, e.Y, e.W, e.H);
                 if (e.Type != "deltabar" && e.Type != "popup" && e.Type != "dim" && (r.Left < 0 || r.Top < 0 || r.Right + dx > Width || r.Bottom + dy > Height))
                     Add(e.Type == "label" || e.Type == "value" ? "error" : "warning", e, "outside the screen" + (dx > 0 || dy > 0 ? " with the padding" : ""));

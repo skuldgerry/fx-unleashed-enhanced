@@ -29,6 +29,7 @@ static class FeatureTests
         GtNeoTests.Run();
         FxTests.Run();
         ScreenPacingTests.Run();
+        DashSamplingTests.Run();
         ScreenFlashTests.Run();
         LightStateTests.Run();
         CalibrationTests.Run();

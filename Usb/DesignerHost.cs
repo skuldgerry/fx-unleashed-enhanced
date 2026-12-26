@@ -29,6 +29,11 @@ namespace User.FXProRpmSync
                 state = u?.State,
                 detail = u?.Detail,
                 wheelVersion = u?.WheelVersion,
+                firmwareBuild = u?.FirmwareBuild,
+                activeDash = u?.ActiveDashName,
+                ramLoading = u?.RamLoading == true,
+                rateLowered = u?.RateLowered == true,
+                gameSending = u?.GameSending == true,
                 previewing = u?.PreviewActive == true,
                 gameRunning = u?.LiveNow != null,
                 // the last LED frame sent, in the wheel's LED order (0-11 buttons, 12-16 encoders, 17-22 side, 23-37 rev)

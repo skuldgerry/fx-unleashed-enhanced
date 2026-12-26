@@ -315,6 +315,9 @@ namespace User.FXProRpmSync
         /// "0", "0.0", "0.00"... (any .NET number format) | int | laptime | gear | delta | text | time:&lt;TimeSpan format&gt;
         /// </summary>
         public string Format = "0";
+        /// <summary>Optional sampling rate for a value or bar. Zero follows the dash. Gear, visibility and
+        /// colour thresholds are still checked on every update.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public int UpdateHz;
         /// <summary>Multiplier applied before formatting.</summary>
         public double Scale = 1;
         /// <summary>Shown when the value is missing (no data yet, game doesn't provide it).</summary>

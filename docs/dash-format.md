@@ -255,3 +255,20 @@ budget; what doesn't fit waits a frame or two, the value that waited longest fir
 60 needs SimHub's data at 60 a second (a licensed SimHub: the free one gives plugins 10, and the plugin then runs dashes at 10
 and says so on the dash page). `fxdash verify` and `gate` run at the dash's rate: `Fps`, `WorstSecondFps`,
 `LateDrivingFrames` (updates that didn't fit their 1/60 s), `HeldUpdates`, `Budgeted`.
+
+### Sampling in Enhanced
+
+Set `"FrameRate": 60` on the dash for repeatable comparisons. A wheel with no explicit rate requests 60, while
+offline tools assume 10 when the field is absent. Limits and automatic fallback still apply on the wheel.
+
+In Enhanced 0.8.10, a `value` or `bar` can also have an integer `UpdateHz` from 1 to 60. Zero or an omitted
+property follows the dash. For example, a speed value at 30 and lap time at 10 leave room for gear shifts and
+warnings on any of the 60 ticks. The renderer samples the latest value and spreads slower fields across faster
+ticks when the rates divide evenly. It never replays old samples. Changes of visibility, gear, missing text,
+sign colour or colour threshold bypass sampling. A continuous shade change within a gradient band follows the
+field's rate when `ColorBind` and `Bind` are the same. A plugin that ignores the optional field still sees all data.
+
+In the local designer API, `GET /api/wheel/frames` returns cumulative `dashUpdates` (ticks) and `dashDraws`
+(ticks with at least one drawing command). Divide each counter's change by elapsed seconds. An unchanged value
+needs no command. Neither counter measures physical LCD refreshes. `dataHz` describes SimHub's input, which the
+wheel demo supplies independently. `GET /api/wheel` reports `activeDash`, `gameSending` and `rateLowered`.
