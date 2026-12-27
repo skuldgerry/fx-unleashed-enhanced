@@ -629,11 +629,14 @@ namespace User.FXProRpmSync
             SimHub.Logging.Current.Info($"[FXProRpmSync] spotter: car on the left {(l ? "yes" : "no")}, on the right {(r ? "yes" : "no")}");
         }
 
+        private readonly BrakeBiasMotion biasMotion = new BrakeBiasMotion();
+
         public void Publish(DashValues v)
         {
             NoteSpotter(v);
             if (v != null && v.Running) Interlocked.Exchange(ref gameTicks, DateTime.UtcNow.Ticks);
             if (demoOn || Testing) return;
+            biasMotion.Sample(v, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency, plugin?.DashCarKey);
             Volatile.Write(ref latest, v);
             Interlocked.Exchange(ref latestTicks, DateTime.UtcNow.Ticks);
         }
@@ -1200,6 +1203,13 @@ namespace User.FXProRpmSync
                 {
                     ram.Forget();
                     SimHub.Logging.Current.Info("[FXProRpmSync] USB mode: the wheel lost power, the screen's RAM files are gone");
+                }
+                else if (kept && S.ScreenRamDrive && (ram.Count > ScreenRam.MaxFiles || ram.Used > ScreenRam.DefaultBudget))
+                {
+                    // A previous session may have recorded files the display did not store. Delete only
+                    // our own volatile pictures, via the usual held transfer, before trusting that list.
+                    SimHub.Logging.Current.Info($"[FXProRpmSync] USB mode: refreshing an oversized screen cache ({ram.Count} files, {ram.Used / 1024} KB)");
+                    ramClear = true;
                 }
                 build = (status?.IsSupportedApp == true ? FxUsb.QueryBuild(p) : null) ?? -1;
                 // (testing: the wheel treated as an older patch build, to try what users of that build get)
@@ -2472,7 +2482,8 @@ namespace User.FXProRpmSync
             }
             // a dash whose pictures can't all be on the drive at once (a big photo): the upload would push everything else
             // out and still fail, so it's drawn with rectangles from the start
-            bool fits = DashRam.Bytes(new[] { dash }) <= ScreenRam.Budget;
+            var plan = DashRam.TilesOf(dash);
+            bool fits = plan != null && ScreenRam.Fits(plan.Bytes + plan.FileCount * ScreenRam.FileOverhead, plan.FileCount);
             if (!S.DashUsesRam(dash?.Id) || !fits)
             {
                 // this dash is set to skip the screen's RAM: drawn with rectangles, nothing of it uploaded. The rest of the
@@ -2528,7 +2539,7 @@ namespace User.FXProRpmSync
                 if (other == null) continue;
                 var extra = other.Files.Where(f => !keep.Contains(f.Name)).ToList();
                 int add = extra.Sum(f => ScreenRam.Accounted(f.Jpeg.Length));
-                if (total + add > ScreenRam.Budget) break; // the rest stays for later (loaded when it shows)
+                if (!ScreenRam.Fits(total + add, keep.Count + extra.Count)) break; // the rest loads when it shows
                 total += add;
                 foreach (var f in extra) keep.Add(f.Name);
                 ram.Touch(other.Files.Select(f => f.Name), now - 1);
@@ -2549,6 +2560,12 @@ namespace User.FXProRpmSync
             ScreenTiles tiles;
             try { tiles = ts.Tiles; } catch { return; }
             if (tiles == null) return;
+            if (!ScreenRam.Fits(tiles.Bytes + tiles.FileCount * ScreenRam.FileOverhead, tiles.FileCount))
+            {
+                ts.UseTiles = false;
+                RamStatus = "Screensaver drawn without picture memory (file or byte limit).";
+                return;
+            }
             tiledSaver = ts;
             try { conn?.WriteRam(FxUsb.MarkerWord, BitConverter.GetBytes((uint)ram.Token())); } catch { }
             var files = tiles.Files.ToList();
@@ -2826,7 +2843,7 @@ namespace User.FXProRpmSync
         public object RamInfo() => new
         {
             on = S.ScreenRamDrive, preload = S.PreloadRotation, used = ram.Used, data = ram.DataBytes, files = ram.Count,
-            budget = ScreenRam.Budget, overhead = ScreenRam.FileOverhead,
+            budget = ScreenRam.Budget, overhead = ScreenRam.FileOverhead, maxFiles = ScreenRam.MaxFiles,
             waits = new { arm = ScreenRam.ArmMs, packet = ScreenRam.PacketMs, done = ScreenRam.DoneMs }, status = RamStatus,
         };
 

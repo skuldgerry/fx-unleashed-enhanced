@@ -285,10 +285,10 @@ namespace User.FXProRpmSync
         public ScreenTiles EnableTiles()
         {
             if (Tiles != null) return Tiles;
-            richBmp = BuildStaticBitmap(true);
+            richBmp = BuildStaticBitmap(!def.NativeBackground);
             richPx = Pixels(richBmp);
             var t = new ScreenTiles();
-            for (int y = 0; y < Height; y += ScreenTiles.Grid)
+            for (int y = 0; !def.NativeBackground && y < Height; y += ScreenTiles.Grid)
                 for (int x = 0; x < Width; x += ScreenTiles.Grid)
                     t.GridTiles.Add(ScreenTiles.Make(richBmp, richPx, new Rectangle(x, y, Math.Min(ScreenTiles.Grid, Width - x), Math.Min(ScreenTiles.Grid, Height - y)), TileQuality));
             // what the screen shows from those tiles (their JPEGs decoded): a small area put back with fills uses these
@@ -308,7 +308,7 @@ namespace User.FXProRpmSync
                 catch { }
             foreach (var n in dynamic)
             {
-                if (n.Kind != "value" || n.E.Background != null) continue;
+                if (def.NativeBackground || n.Kind != "value" || n.E.Background != null) continue;
                 var band = Clip(BandArea(n, -1));
                 if (band.Width <= 0 || band.Height <= 0 || Uniform(richPx, Width, band) != null) continue;
                 if (DynamicUnder(band, n.Index)) continue; // what's under it changes: no fixed picture of it
@@ -486,7 +486,8 @@ namespace User.FXProRpmSync
                 if (MergeRects(shownPx, Width, a).Count <= TileRepaintFills) continue; // put back with fills anyway
                 areas.Add(a);
             }
-            foreach (var a in areas) t.AreaTiles.Add(ScreenTiles.Make(richBmp, richPx, a, TileQuality));
+            if (!def.NativeBackground)
+                foreach (var a in areas) t.AreaTiles.Add(ScreenTiles.Make(richBmp, richPx, a, TileQuality));
             return Tiles = t;
         }
 
@@ -702,6 +703,12 @@ namespace User.FXProRpmSync
                 if (inside) { cover.Add(m); continue; }
                 if (m.Kind == "shape" || m.Kind == "bar" || m.Kind == "deltabar")
                 {
+                    // The tile builder permits a bar below an opaque overlay. Match that proof here too.
+                    // A bar has no shape pixels for HiddenBy to inspect, so require a whole solid rectangle.
+                    if (m.Kind != "shape" && with != null && with.Any(i =>
+                        i > m.Index && byIndex[i] is Node s && s.Visible && s.E.Type == "rect" &&
+                        s.E.Opacity >= 100 && string.IsNullOrEmpty(s.E.ColorBind) &&
+                        s.R.Contains(Rectangle.Intersect(m.R, fitArea)))) continue;
                     // another overlay's shape under it is fine where the picture's own shapes drawn after it hide all of it
                     // (a setting pop-up under the lap summary that a summary arrow sits on)
                     if (m.Kind == "shape" && HiddenBy(m, Rectangle.Intersect(m.R, fitArea), cover.Where(c => c.Index > m.Index).Concat(with.Where(i => i > m.Index).Select(i => dynamic.First(x => x.Index == i))).Concat(new[] { n }).Distinct().ToList())) continue;
@@ -1519,7 +1526,7 @@ namespace User.FXProRpmSync
             try
             {
                 screen.Cmd("cls 0");
-                if (tilesOn) DrawTiles(new Rectangle(0, 0, Width, Height));
+                if (tilesOn && !def.NativeBackground) DrawTiles(new Rectangle(0, 0, Width, Height));
                 else SendFills(staticPx, Width, new Rectangle(0, 0, Width, Height), 0, 0, 0);
                 foreach (var l in staticLabels) DrawLabel(l, l.Colour);
                 foreach (var n in dynamic) { n.Shown = false; n.Sent = null; n.TextAt = null; n.BandAt = false; if (n.SegSent != null) for (int k = 0; k < n.SegSent.Length; k++) n.SegSent[k] = null; }
@@ -1606,7 +1613,7 @@ namespace User.FXProRpmSync
             {
                 Trace?.Invoke("full redraw: a screen-sized overlay went");
                 screen.Cmd("cls 0");
-                if (tilesOn) DrawTiles(new Rectangle(0, 0, Width, Height));
+                if (tilesOn && !def.NativeBackground) DrawTiles(new Rectangle(0, 0, Width, Height));
                 else SendFills(staticPx, Width, new Rectangle(0, 0, Width, Height), 0, 0, 0);
                 foreach (var l in staticLabels) DrawLabel(l, l.Colour);
                 foreach (var n in dynamic) { n.Shown = false; n.Sent = null; n.TextAt = null; n.BandAt = false; n.BarAt = null; if (n.SegSent != null) for (int k = 0; k < n.SegSent.Length; k++) n.SegSent[k] = null; }
@@ -1624,10 +1631,12 @@ namespace User.FXProRpmSync
                 n.Shown = false; n.Sent = null; n.TextAt = null; n.BarAt = null;
                 // under a solid shape drawn after it that stays: nothing on the screen changes
                 if (CoveredAbove(n.Index, was)) continue;
-                // text exactly over text with its own background (a pop-up copy of a value): that one is drawn again in
-                // one step over it
+                // Text directly over an opaque value can be erased by drawing the value again. An
+                // intervening panel may hide that value (a warning blinking over the lap timer).
+                // Repaint from that layer instead of leaving the caption on the panel.
                 var under = IsText(n) ? dynamic.LastOrDefault(m => m.Index < n.Index && SolidText(m) && m.TextAt.Value.Contains(was)) : null;
-                if (under != null) { Invalidate(under); continue; }
+                if (under != null && !dynamic.Any(m => m.Index > under.Index && m.Index < n.Index &&
+                    m.Visible && m.R.IntersectsWith(was))) { Invalidate(under); continue; }
                 // an oval going from over an oval the screen draws that holds all of it (a pop-up's oval over the dash's own
                 // disc): that one drawn again over it, its edge wiped first in the one colour around it (a few KB), instead
                 // of all of the box put back (its corners: the ring art around the disc, 12 KB without the RAM drive)
@@ -2172,7 +2181,7 @@ namespace User.FXProRpmSync
             // A solid shape shown under all of it (a warning's box under its blinking label): nothing of the dash under that
             // can be seen, so neither tiles nor the static labels are put back, only the box and what's on it.
             var floor0 = FloorUnder(area, layer);
-            bool fromTiles = floor0 == null && tilesOn && MergeRects(shownPx ?? staticPx, Width, area).Count > TileRepaintFills;
+            bool fromTiles = floor0 == null && tilesOn && !def.NativeBackground && MergeRects(shownPx ?? staticPx, Width, area).Count > TileRepaintFills;
             // Text drawn back over the area must have all of it under the repaint: drawn again over its own old pixels
             // (no background), its anti-aliased edges would thicken. So the area grows to take in the text it touches.
             for (int pass = 0; pass < 64; pass++) // until nothing more joins (a row of labels can chain)
@@ -2196,7 +2205,7 @@ namespace User.FXProRpmSync
                         {
                             Trace?.Invoke($"  grown to #{n.Index} {n.E.Name}: can't be drawn again clean");
                             grown = Rectangle.Union(grown, n.R);
-                            if (!fromTiles && floor0 == null && tilesOn && MergeRects(shownPx ?? staticPx, Width, Clip(grown)).Count > TileRepaintFills) fromTiles = true;
+                            if (!fromTiles && floor0 == null && tilesOn && !def.NativeBackground && MergeRects(shownPx ?? staticPx, Width, Clip(grown)).Count > TileRepaintFills) fromTiles = true;
                         }
                 grown = Clip(grown);
                 // a tile is drawn whole: what else it covers is put back too (an overlay's own area tile when it holds it)
@@ -3188,7 +3197,9 @@ namespace User.FXProRpmSync
             if (ramTiles != null)
             {
                 cost.RamBytes = ramTiles.Bytes; cost.RamFiles = ramTiles.FileCount;
-                if (cost.RamBytes + cost.RamFiles * ScreenRam.FileOverhead > ScreenRam.Budget)
+                if (cost.RamFiles > ScreenRam.MaxFiles)
+                    Add("warning", null, $"uses {cost.RamFiles} pictures (limit {ScreenRam.MaxFiles}), drawn with rectangles instead");
+                else if (cost.RamBytes + cost.RamFiles * ScreenRam.FileOverhead > ScreenRam.Budget)
                     Add("warning", null, $"takes {DashRam.Text(cost.RamBytes)} of the screen's RAM drive ({ScreenRam.Budget / 1024} KB): on a wheel with it, it's drawn with rectangles instead; fewer or smaller pictures and gradients fit");
             }
             foreach (var n in dynamic.Where(n => n.Kind == "value"))

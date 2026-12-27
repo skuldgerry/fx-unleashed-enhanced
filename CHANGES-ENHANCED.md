@@ -13,6 +13,11 @@ Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanc
 - New [timed screensavers](docs/timed-savers.md) can use a 30 or 60 Hz clock. The driver number's animated line now draws only the edges that move during a sweep.
 - GIF imports preserve short frame delays. Best fit tries the original speed at the same size when the screen can keep up and the animation fits in memory.
 - The local designer reports scheduling delays for timed animations, including dependent patches that must be drawn in order even when late.
+- The iRacing demo distinguishes the power steering selector from engine power and waits for lap fuel data before showing consumption.
+- A dash can show the latest brake bias adjustment with `brakeBiasChanged`, `brakeBiasForward` and `brakeBiasRearward`. Changing direction cancels the previous arrow immediately.
+- A logo over a solid panel can use its cached picture even when the panel covers a live bar.
+- Blinking captions now clear back to the warning panel when it covers an opaque number.
+- The screen cache keeps at most 120 files and defaults to 320 KiB including overhead. Oversized caches left by older versions are rebuilt on connection. A dash with `NativeBackground` restores its base layer using screen fills, independently of cached pictures.
 
 ## 0.8.10
 

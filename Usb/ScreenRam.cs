@@ -30,10 +30,13 @@ namespace User.FXProRpmSync
         /// spends more than a file's data on it (its entry, alignment), and the first budget counted data only (336 KB):
         /// loads at 144-147 files / 333 KB came out with holes in the dash (2026-10-01/02, three times) while 119-124 files /
         /// 276-285 KB were fine, so the file count matters, not just the bytes. Never fill more than the drive takes: a
-        /// `twfile` it can't take leaves the file's data to the screen's command parser. The default is just above the
-        /// largest state seen clean; both numbers can be tuned for a session (POST /api/wheel/ram/budget).
+        /// `twfile` it can't take leaves the file's data to the screen's command parser. Grid cells were missing
+        /// after a pit overlay on build 10 at 141 files / 349 KB accounted, even with paced deletes. The PC
+        /// cannot check the screen's file list. Leave space for allocation overhead and cap entries independently.
         /// </summary>
-        public const int DefaultBudget = 350 * 1024;
+        public const int DefaultBudget = 320 * 1024;
+        public const int MaxFiles = 120;
+        public static bool Fits(int bytes, int files) => bytes <= Budget && files <= MaxFiles;
         public static int Budget = DefaultBudget;
         /// <summary>Per file, on top of its bytes: the entry, alignment, the screen's bookkeeping (a guess, to be tuned).</summary>
         public const int DefaultFileOverhead = 512;
@@ -119,8 +122,8 @@ namespace User.FXProRpmSync
         public bool Upload(FxHostScreen screen, ScreenTile t, ICollection<string> keep, double now)
         {
             int size = t.Jpeg.Length, need = Accounted(size);
-            if (need > Budget) return false;
-            while (Used + need > Budget)
+            if (!Fits(need, keep.Count)) return false;
+            while (!Fits(Used + need, Count + 1))
             {
                 var victim = S.Files.Keys.Where(k => !keep.Contains(k))
                     .OrderBy(k => lastUsed.TryGetValue(k, out var u) ? u : double.NegativeInfinity).FirstOrDefault();

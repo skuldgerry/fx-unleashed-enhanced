@@ -14,8 +14,159 @@ static class RateRecoveryTests
         public void Flush() { }
     }
 
+    private static void TestBackground()
+    {
+        var d = new DashDefinition { NativeBackground = true };
+        d.Elements.Add(new DashElement { Type = "box", X = 302, Y = 121, W = 185, H = 200, Border = 3, Color = "#485452", Fill = "#000000" });
+        d.Elements.Add(new DashElement { Type = "box", X = 487, Y = 121, W = 208, H = 200, Border = 3, Color = "#485452", Fill = "#000000" });
+        d.Elements.Add(new DashElement { Type = "box", X = 80, Y = 328, W = 107, H = 50, Border = 3, Color = "#D01F1E" });
+        d.Elements.Add(new DashElement {
+            Type = "rect", X = 97, Y = 124, W = 595, H = 195, Color = "#000000",
+            Visible = new List<string> { "pitLimiter" }, ColorBind = "speed",
+            ColorStops = new List<ColorStop> {
+                new ColorStop { Value = 30, Color = "#1E90FF" }, new ColorStop { Value = 58, Color = "#7CFC00" },
+                new ColorStop { Value = 65, Color = "#FF0000" } }
+        });
+        using (var s = new PreviewScreen())
+        {
+            var r = new DashRenderer(s, d, 10, 20);
+            r.UseTiles(true); r.DrawAll();
+            Check("drive: native base needs no file", r.Tiles.FileCount == 0);
+            var v = new DashValues();
+            v.Set("pitLimiter", false); r.Update(v, 0);
+            using (var original = (System.Drawing.Bitmap)s.Bitmap.Clone())
+            {
+                double t = 0;
+                foreach (var speed in new[] {30, 58, 65})
+                {
+                    v.Set("pitLimiter", true); v.Set("speed", speed); r.Update(v, t += .1);
+                    bool changed = original.GetPixel(495, 208) != s.Bitmap.GetPixel(495, 208);
+                    v.Set("pitLimiter", false); r.Update(v, t += .1);
+                    bool same = true;
+                    for (int y = 140; same && y < 406; y++)
+                        for (int x = 89; x < 712; x++)
+                            if (s.Bitmap.GetPixel(x, y) != original.GetPixel(x, y)) { same = false; break; }
+                    Check("drive: restore the complete instrument area after limiter at " + speed, changed && same);
+                }
+            }
+        }
+    }
+
+    // Losing the top text must reveal the warning plate. The large value below the
+    // plate also contains the caption, but redrawing it cannot erase that caption.
+    private static void TestBlinkingWarning()
+    {
+        foreach (bool tiles in new[] { false, true })
+        {
+            var d = new DashDefinition { NativeBackground = true };
+            d.Elements.Add(new DashElement { Type = "value", Bind = "currentLapTime", Format = @"time:m\:ss\.ff",
+                X = 99, Y = 170, W = 198, H = 137, Font = 43, Align = "center", Color = "#FFFFFF", Background = "#000000" });
+            d.Elements.Add(new DashElement { Type = "rect", X = 97, Y = 124, W = 202, H = 195, Color = "#FF0000",
+                Visible = new List<string> { "absActive" } });
+            d.Elements.Add(new DashElement { Type = "label", Text = "ALARM", X = 94, Y = 221, W = 208, H = 51,
+                Font = 101, Align = "center", Color = "#FFFFFF", Visible = new List<string> { "absActive", "tcActive" } });
+            using (var s = new PreviewScreen())
+            {
+                var r = new DashRenderer(s, d, 10, 20);
+                if (tiles) { r.EnableTiles(); r.UseTiles(true); }
+                r.DrawAll();
+                var v = new DashValues();
+                v.Set("currentLapTime", 73.752);
+                v.Set("absActive", false); v.Set("tcActive", false); r.Update(v, 0);
+                v.Set("absActive", true); r.Update(v, .1);
+                int Marked()
+                {
+                    int count = 0;
+                    for (int y = 245; y < 288; ++y)
+                        for (int x = 145; x < 273; ++x)
+                            if (s.Bitmap.GetPixel(x, y).G > 0) count++;
+                    return count;
+                }
+                bool plain = Marked() == 0;
+                v.Set("tcActive", true); r.Update(v, .2);
+                bool shown = Marked() > 0;
+                v.Set("tcActive", false); r.Update(v, .3);
+                Check("overlay: hidden warning text leaves only its panel, tiles " + tiles, plain && shown && Marked() == 0);
+            }
+        }
+    }
+
+    private static void TestBrakeBias()
+    {
+        var motion = new BrakeBiasMotion();
+        string State(double t, double? bias, string car = "A")
+        {
+            var sample = new DashValues { Running = true };
+            sample.Set("brakeBias", bias);
+            motion.Sample(sample, t, car);
+            return (sample.Truthy("brakeBiasChanged") == true ? "panel" : "") +
+                   (sample.Truthy("brakeBiasForward") == true ? "+" : "") +
+                   (sample.Truthy("brakeBiasRearward") == true ? "-" : "");
+        }
+        Check("bias: no arrow for first reading or noise", State(0, 50.3) == "" && State(.01, 50.2999) == "");
+        Check("bias: rear from above 50", State(.1, 50.2) == "panel-");
+        Check("bias: reversing direction removes the other arrow", State(.2, 50.3) == "panel+" && State(.21, 50.2) == "panel-");
+        Check("bias: arrow expires before the panel", State(1, 50.2) == "panel-" && State(1.75, 50.2) == "panel");
+        for (int i = 2; i < 7; i++) State(i, 50.2);
+        Check("bias: panel expires", State(6.3, 50.2) == "");
+        Check("bias: below 50 and forward", State(6.4, 49.7) == "panel-" && State(6.5, 49.8) == "panel+");
+        Check("bias: changing car or losing data resets direction", State(6.6, 58, "B") == "" && State(6.7, null, "B") == "" && State(6.8, 49, "B") == "");
+        Check("bias: no stale cue after long pause or clock reset", State(9, 60, "B") == "" && State(.1, 50, "B") == "");
+    }
+
+    private static void TestCoveredBar()
+    {
+        var data = new DashDefinition { Images = new Dictionary<string, string>() };
+        using (var pic = new System.Drawing.Bitmap(80, 52))
+        using (var stream = new System.IO.MemoryStream())
+        {
+            for (int x = 0; x < pic.Width; ++x)
+                for (int y = 0; y < pic.Height; ++y)
+                    pic.SetPixel(x, y, System.Drawing.Color.FromArgb(x * 3, y * 4, (x * y) % 256));
+            pic.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
+            data.Images["badge"] = Convert.ToBase64String(stream.ToArray());
+        }
+        var cover = new List<string> { "absActive" };
+        data.Elements.Add(new DashElement { Type = "bar", Bind = "rpm", W = 160, H = 12, Min = 0, Max = 8000, Y = 40 });
+        data.Elements.Add(new DashElement { Type = "rect", W = 200, H = 100, Visible = cover, Color = "#000000" });
+        data.Elements.Add(new DashElement { Type = "image", Image = "badge", X = 40, Y = 20, W = 80, H = 52, Visible = cover });
+        var sink = new Sink();
+        var render = new DashRenderer(sink, data, 10, 20);
+        render.EnableTiles(); render.UseTiles(true); render.DrawAll();
+        var values = new DashValues();
+        values.Set("rpm", 5400); values.Set("absActive", false);
+        render.Update(values, 0);
+        sink.Sent.Clear();
+        values.Set("absActive", true);
+        render.Update(values, .1);
+        Check("tiles: use the picture over a completely covered bar", sink.Sent.Count < 20 && sink.Sent.Any(c => c.Contains("ramv: ")));
+        data.Elements[1].W = 90;
+        var partial = new DashRenderer(new Sink(), data, 10, 20);
+        partial.EnableTiles();
+        Check("tiles: exposed part of a bar still blocks picture caching", !partial.Tiles.Pictures.ContainsKey(2));
+    }
+
     public static void Run()
     {
+        Check("drive: caps both file count and bytes", ScreenRam.Fits(320 * 1024, 120)
+            && !ScreenRam.Fits(1000, 121) && !ScreenRam.Fits(320 * 1024 + 1, 1));
+        Check("drive: previous incomplete and known clean sessions", !ScreenRam.Fits(285807 + 141 * 512, 141)
+            && ScreenRam.Fits(285 * 1024, 114));
+        TestBackground();
+        TestBlinkingWarning();
+        TestBrakeBias();
+        TestCoveredBar();
+        var props = new DemoProps();
+        var values = new DashValues();
+        values.Set("fuel", 54.0);
+        object Demo(string key, double time) => props.Get(key, values, time, out _);
+        const string steering = "DataCorePlugin.GameRawData.Telemetry.dcPowerSteering";
+        const string usage = "DataCorePlugin.Computed.Fuel_LitersPerLap";
+        Check("demo: steering assistance is stable across a corner", Equals(Demo(steering, 1), 2) && Equals(Demo(steering, 7), 2));
+        Check("demo: no false fuel consumption on the out lap", Demo(usage, 0) == null);
+        values.Set("fuelLastLap", 2.5);
+        Check("demo: consumption after a lap", Equals(Demo(usage, 100), 2.5));
+
         var a = new DashAutoRate();
         double now = 0;
         int Rate(double step, int count, int want = 60, bool enabled = true)

@@ -74,6 +74,10 @@ namespace User.FXProRpmSync
         /// </summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool PagedBindings;
 
+        /// <summary>Paint a simple base layer with fills, even with picture memory on. Overlay art can
+        /// still use the drive. Restoring the instruments then needs no cached background files.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool NativeBackground;
+
         /// <summary>
         /// How many times a second the dash is updated: 10 (the default, also for 0), 15, 30 or 60. A fast dash gets the
         /// same bytes a second, so each update gets fewer (the frame budget, DashRenderer.BudgetBytes): it suits dashes

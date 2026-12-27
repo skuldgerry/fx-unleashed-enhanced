@@ -26,6 +26,9 @@ namespace User.FXProRpmSync
             ("fuel", "Fuel (SimHub's unit)"), ("fuelPercent", "Fuel %"), ("fuelLastLap", "Fuel used last lap"),
             ("fuelThisLap", "Fuel used this lap"), ("fuelRemainingLaps", "Laps of fuel left"),
             ("virtualEnergy", "Virtual energy % (LMU)"), ("brakeBias", "Brake bias %"),
+            ("brakeBiasChanged", "Brake bias adjusted in the last 6 s"),
+            ("brakeBiasForward", "Latest adjustment toward the front (1.5 s)"),
+            ("brakeBiasRearward", "Latest adjustment toward the rear (1.5 s)"),
             ("absLevel", "ABS level"), ("tcLevel", "TC level"), ("tcCut", "TC cut / TC2 (ACC, iRacing, LMU)"),
             ("tcSlip", "TC slip (LMU)"), ("engineMap", "Engine map"), ("throttleMap", "Throttle map (not provided yet)"),
             ("pas", "PAS (not provided yet)"), ("sessionTypeName", "Session type"),
@@ -453,6 +456,7 @@ namespace User.FXProRpmSync
     /// </summary>
     internal sealed class UsbDemo
     {
+        private readonly BrakeBiasMotion biasMotion = new BrakeBiasMotion();
         private DashDefinition dash;
         private DemoFormulas formulas;
         private readonly Dictionary<string, object> results = new Dictionary<string, object>();
@@ -526,6 +530,7 @@ namespace User.FXProRpmSync
                 }
             }
             var r = DashValues.FromDemo(Telemetry, this);
+            biasMotion.Sample(r, t, "demo");
             if (dash != null) FillDash(r);
             return r;
         }

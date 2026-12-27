@@ -431,7 +431,12 @@ namespace User.FXProRpmSync
                 case "alltimebest": return best > 0 ? (object)TimeSpan.FromSeconds(best - 0.412) : null;
                 case "bestsplitdelta": case "selfsplitdelta": case "sessionbestsplitdelta": return (v.Number("delta") ?? 0) * 0.6 + 0.05 * Wave(n, t, 9);
                 case "sessionbestlastlapdelta": case "alltimebestlastlapdelta": case "previouslap_00_deltatosessionbest": return last > 0 && best > 0 ? last - best : (object)null;
-                case "fuel_litersperlap": return v.Raw("fuelLastLap");
+                // Never substitute the fuel left in the tank for missing lap consumption.
+                case "fuel_litersperlap": return v.Raw("fuelLastLap") ?? DBNull.Value;
+                // A steering assistance selector is a setting. The generic power estimate
+                // would keep its change popup open and obscure every other adjustment.
+                case "dcpowersteering": return 2;
+                case "playertirecompound": return 0;
                 case "airtemp": return 24.0 + 0.2 * Wave(n, t, 300);
                 case "tracktemp": return 33.0 + 0.3 * Wave(n, t, 300);
                 case "voltage": return 13.8 + 0.1 * Wave(n, t, 40);
