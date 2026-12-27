@@ -7,6 +7,13 @@ their names, so SimHub keeps its activation and control bindings; only the name 
 
 Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanced revision.
 
+## 0.8.11
+
+- Dashes that drop to 30 Hz under load can retry the requested rate once they run steadily again. Repeated slowdowns increase the wait between attempts.
+- New [timed screensavers](docs/timed-savers.md) can use a 30 or 60 Hz clock. The driver number's animated line now draws only the edges that move during a sweep.
+- GIF imports preserve short frame delays. Best fit tries the original speed at the same size when the screen can keep up and the animation fits in memory.
+- The local designer reports scheduling delays for timed animations, including dependent patches that must be drawn in order even when late.
+
 ## 0.8.10
 
 - Merged [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed/commit/0c1afc837ae774a80c0ba4ad464e1198a13b52c4), including the USB button fixes, dash rates up to 60 Hz, arc gauges, support for the faster link, the FX 24 dash and script folder lookup.

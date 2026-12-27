@@ -75,8 +75,10 @@ namespace User.FXProRpmSync
         /// </summary>
         protected virtual int RowStep(int y) => 2;
 
-        /// <summary>Seconds between animation frames (the plugin steps savers ~50x a second).</summary>
+        /// <summary>Seconds between animation frames. Fast artwork has its own wake-up deadline.</summary>
         protected virtual double FrameSeconds => 0.05;
+        internal double? NextAnimationAt => FrameSeconds <= 1.0 / 30 && !Drawing && lastAnim >= 0
+            ? lastAnim + FrameSeconds : (double?)null;
 
         public void Start()
         {
@@ -92,9 +94,9 @@ namespace User.FXProRpmSync
         public void Step(IScreenSink screen, double now, int max = 60)
         {
             for (int n = 0; n < max && pending.Count > 0; n++) screen.Cmd(pending.Dequeue());
-            if (pending.Count == 0 && now - lastAnim >= FrameSeconds)
+            if (pending.Count == 0 && now - lastAnim >= FrameSeconds - 1e-8)
             {
-                lastAnim = now;
+                lastAnim = FrameSeconds <= 1.0 / 30 && now - lastAnim < 2 * FrameSeconds ? lastAnim + FrameSeconds : now;
                 Animate(screen, now);
             }
             screen.Flush();
@@ -710,7 +712,8 @@ namespace User.FXProRpmSync
         private readonly string number, name;
         private readonly bool logo;
         private readonly string[] pal;
-        private readonly int[] ramp;      // the line's shades, dark to the number's colour (RGB565, all in the palette)
+        private readonly int[] ramp;
+        private readonly int[] pulse;     // extra animation shades, without enlarging the artwork's static palette
         private readonly RectangleF numberBox, nameBox;
         private readonly int lineX, lineY;
         private int lastShade = -1, lastBand = int.MinValue;
@@ -731,6 +734,9 @@ namespace User.FXProRpmSync
             if (logo) list.Add("#5A0A0E");
             pal = list.ToArray();
             ramp = shadeHex.Select(C).ToArray();
+            pulse = Enumerable.Range(0, 30)
+                .Select(i => C(Hex(Scale(Col(this.card.NumberColor), (1 + (Shades - 1) * i / 29.0) / Shades))))
+                .ToArray();
 
             // where things go: the number as large as it fits, the line under it, the name under that
             lineX = (W - LineW) / 2;
@@ -755,7 +761,7 @@ namespace User.FXProRpmSync
 
         protected override string CacheKey => base.CacheKey + "|" + card.Key;
         protected override string[] Palette => pal;
-        protected override double FrameSeconds => 0.05;
+        protected override double FrameSeconds => HasLine ? 1.0 / 60 : 0.05;
 
         private bool HasLine => !logo && card.Look != DriverNumberLook.Flat;
 
@@ -834,10 +840,10 @@ namespace User.FXProRpmSync
             {
                 // a breath every 2.5 s, from a dim shade to the full colour and back
                 double t = (Math.Sin(now * 2 * Math.PI / 2.5) + 1) / 2;
-                int shade = (int)Math.Round(t * (ramp.Length - 1));
+                int shade = pulse[(int)Math.Round(t * (pulse.Length - 1))];
                 if (shade == lastShade) return;
                 lastShade = shade;
-                screen.Cmd(F("fill {0},{1},{2},{3},{4}", lineX, lineY, LineW, LineH, ramp[shade]));
+                screen.Cmd(F("fill {0},{1},{2},{3},{4}", lineX, lineY, LineW, LineH, shade));
             }
             else if (card.Look == DriverNumberLook.Sweep)
             {
@@ -845,16 +851,19 @@ namespace User.FXProRpmSync
                 double cycle = now % 3.0;
                 int x = cycle < 2 ? (int)(lineX - BandW + (LineW + BandW) * cycle / 2) : int.MinValue;
                 if (x == lastBand) return;
-                if (lastBand != int.MinValue) Fill(screen, lastBand, ramp[1]);
-                if (x != int.MinValue) Fill(screen, x, ramp[ramp.Length - 1]);
+                // The shared part stays lit. A jump across the pause can move backwards,
+                // in which case both bands need to be drawn in full.
+                int shared = x > lastBand && lastBand != int.MinValue ? Math.Max(0, BandW - (x - lastBand)) : 0;
+                if (lastBand != int.MinValue) Fill(screen, lastBand, BandW - shared, ramp[1]);
+                if (x != int.MinValue) Fill(screen, x + shared, BandW - shared, ramp[ramp.Length - 1]);
                 lastBand = x;
             }
         }
 
         /// <summary>The band at `x`, cut to the line.</summary>
-        private void Fill(IScreenSink screen, int x, int colour)
+        private void Fill(IScreenSink screen, int x, int width, int colour)
         {
-            int from = Math.Max(lineX, x), to = Math.Min(lineX + LineW, x + BandW);
+            int from = Math.Max(lineX, x), to = Math.Min(lineX + LineW, x + width);
             if (to > from) screen.Cmd(F("fill {0},{1},{2},{3},{4}", from, lineY, to - from, LineH, colour));
         }
 

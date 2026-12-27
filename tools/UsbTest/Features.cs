@@ -30,6 +30,7 @@ static class FeatureTests
         FxTests.Run();
         ScreenPacingTests.Run();
         DashSamplingTests.Run();
+        RateRecoveryTests.Run();
         ScreenFlashTests.Run();
         LightStateTests.Run();
         CalibrationTests.Run();

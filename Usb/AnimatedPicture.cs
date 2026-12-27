@@ -92,8 +92,23 @@ namespace User.FXProRpmSync
 
         [JsonIgnore] public bool Oversized => FramesTaken < FramesTotal;
 
+        /// <summary>Optional clock for animations authored on a frame grid. A legacy GIF uses its original millisecond timing.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public int ClockHz;
+
+        // A GIF clock counts centiseconds. Two ticks (20 ms) is the shortest delay we accept,
+        // so a mixed 20 / 30 / 40 ms sequence keeps its timing and never requests more than 50 fps.
+        internal const int GifClock = 100;
+        [JsonIgnore] internal bool UsesClock => ClockHz == 30 || ClockHz == 60 || ClockHz == GifClock;
+
+        // A 60 Hz author can store 17 ms for a single tick or 100 ms for six. Keep the fractional
+        // period until the last possible moment so a 384-step lap is exactly 6.4 seconds.
+        internal double FrameSeconds(AnimFrame frame) => UsesClock
+            ? Math.Max(ClockHz == GifClock ? 2 : 1, Math.Round(frame.Ms * (double)ClockHz / 1000.0)) / ClockHz
+            : Math.Max(0.03, frame.Ms / 1000.0);
+
         /// <summary>How long one trip through the animation takes, in seconds.</summary>
-        [JsonIgnore] public double LoopSeconds => Frames.Sum(f => Math.Max(0.03, f.Ms / 1000.0));
+        [JsonIgnore] public double LoopSeconds => Frames.Sum(FrameSeconds);
 
         /// <summary>Steps the screen has to show a second (frames that change nothing are not steps).</summary>
         [JsonIgnore] public double StepsPerSecond => Frames.Count / Math.Max(0.03, LoopSeconds);
@@ -180,6 +195,7 @@ namespace User.FXProRpmSync
                 }
                 return null;
                 found:
+                if (best.Frames.Any(f => f.Ms < 50)) best.ClockHz = GifClock;
                 if (needStill) using (var first = new Bitmap(new MemoryStream(data))) best.Still = IdleScreens.StillDash(first, name);
                 return best;
             }
@@ -217,11 +233,11 @@ namespace User.FXProRpmSync
             catch { return null; }
         }
 
-        /// <summary>The steps a second a good animation has, however many frames the GIF has: smoother is dearer for the screen.</summary>
+        /// <summary>Baseline for choosing the size. Faster GIFs can keep their full rate at that size.</summary>
         public const double SmoothSteps = 10;
 
         /// <summary>
-        /// The biggest picture that plays at the GIF's speed: at most SmoothSteps steps a second (or the GIF's own, if fewer),
+        /// The biggest picture that plays at the GIF's speed: aim for SmoothSteps steps a second (or the GIF's own, if fewer),
         /// the screen able to draw them by its model, and not so many frames that the memory cuts them. Slow (a few trial
         /// imports): not on the UI thread. `picture` is the one made at that size (no still picture in it yet). `quality` is the
         /// level the person chose; the size is what is worked out for it.
@@ -247,6 +263,20 @@ namespace User.FXProRpmSync
             int lo = 0, hi = sizes.Length - 1;
             while (lo < hi) { int mid = (lo + hi) / 2; if (Good(mid)) hi = mid; else lo = mid + 1; }
             picture = Try(lo);
+            // Try the source cadence without reducing size or sacrificing quality. The existing
+            // automatic fit remains the fallback for large clips. Never synthesize extra frames.
+            if (info.StepsPerSecond > target + 0.01 && picture != null)
+            {
+                var full = new GifOptions { Size = sizes[lo], Quality = Level(quality) };
+                var candidate = FromGif(path, info.Name, budget, MaxFiles, full, needStill: false);
+                if (candidate != null && !candidate.Oversized && candidate.ScreenLoad <= 0.95 &&
+                    candidate.Width >= picture.Width && candidate.Height >= picture.Height &&
+                    candidate.Frames.Count > picture.Frames.Count)
+                {
+                    picture = candidate;
+                    return full;
+                }
+            }
             return At(lo);
         }
 

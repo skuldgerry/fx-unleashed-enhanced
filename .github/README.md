@@ -25,7 +25,7 @@
 All the real work behind this plugin is **[FX Unleashed](https://github.com/fxunleashed/fx-unleashed)** by
 **ziadkadry99** and its contributors: the plugin itself, Unleashed mode and its custom firmware, the dash format and
 designer, the library, the lights engine and everything else. Its website is **[fxunleashed.com](https://fxunleashed.com)**.
-This edition follows each FX Unleashed release. **Enhanced 0.8.10** is based on **FX Unleashed 0.8.1**.
+This edition follows each FX Unleashed release. **Enhanced 0.8.11** is based on **FX Unleashed 0.8.1**.
 The last digit identifies the Enhanced revision.
 
 For setup, the custom firmware, dashes, the library and everything not listed here, the original documentation applies:

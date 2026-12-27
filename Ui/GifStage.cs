@@ -127,6 +127,7 @@ namespace User.FXProRpmSync
             player.Start();
             seen = -1;
             clock.Restart();
+            timer.Interval = TimeSpan.FromMilliseconds(next.UsesClock ? 15 : 20);
             timer.Start();
             oldScreen?.Dispose();
             if (oldPic != null) GifSaver.Forget(oldPic);

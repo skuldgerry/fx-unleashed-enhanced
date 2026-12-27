@@ -274,6 +274,25 @@ static class PicturesTests
         Check("gif choices: nor a missing file", AnimatedPicture.Inspect(Path.Combine(folder, "nope.gif")) == null);
         Check("gif choices: the size slider's numbers", info.ShownWidth(1) == 300 && info.ShownHeight(1) == 180 && info.ShownWidth(0.5) == 150, $"{info.ShownWidth(1)}x{info.ShownHeight(1)}");
 
+        // Same five-frame fixture with mixed 20 / 30 ms graphic-control delays.
+        var quick = Convert.FromBase64String(TestGifs.Busy);
+        int frames = 0;
+        for (int i = 0; i + 7 < quick.Length; i++)
+            if (quick[i] == 0x21 && quick[i + 1] == 0xF9 && quick[i + 2] == 4 && quick[i + 7] == 0)
+                quick[i + 4] = (byte)(2 + frames++ % 2);
+        string fastPath = Save(folder, "choices-fast.gif", Convert.ToBase64String(quick));
+        var quickPic = AnimatedPicture.FromGif(fastPath, "q", needStill: false);
+        Check("gif choices: 20 and 30 ms delays keep their centiseconds",
+            frames == 5 && quickPic.ClockHz == AnimatedPicture.GifClock && Math.Abs(quickPic.LoopSeconds - 0.12) < 1e-8);
+        GifSaver.MicrosecondsPerPixel = 0.2;
+        var quickFit = AnimatedPicture.BestFit(fastPath, AnimatedPicture.Inspect(fastPath), out var fastPic);
+        Check("gif choices: best fit can exceed ten frames a second without losing size",
+            quickFit.MaxStepsPerSecond == 0 && fastPic.Width == 300 && fastPic.StepsPerSecond > 40);
+        GifSaver.MicrosecondsPerPixel = 1.9;
+        AnimatedPicture.BestFit(fastPath, AnimatedPicture.Inspect(fastPath), out var slowPic);
+        Check("gif choices: a slower screen still has the size-first fallback",
+            slowPic.ScreenLoad <= 0.95 && slowPic.Frames.Count < fastPic.Frames.Count);
+
         // size
         var full = AnimatedPicture.FromGif(busy, "b", needStill: false);
         var half = AnimatedPicture.FromGif(busy, "b", options: new GifOptions { Size = 0.5 }, needStill: false);

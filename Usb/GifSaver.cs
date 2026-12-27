@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 namespace User.FXProRpmSync
 {
@@ -39,6 +40,20 @@ namespace User.FXProRpmSync
 
         /// <summary>Steps drawn, steps skipped to catch up, since the plugin started (the API shows them).</summary>
         public static long StepsDrawn, StepsSkipped;
+
+        // A patch may have to be drawn even when late. A zero skip count alone therefore does not
+        // imply smooth playback. Measure scheduling at the sender, independently of LCD scanout.
+        internal static long TimedSteps, TimedBehind, TotalDelayUs, PeakDelayUs;
+
+        private static void MeasureDelay(double seconds, int due)
+        {
+            long us = (long)Math.Round(Math.Max(0, seconds) * 1000000);
+            Interlocked.Add(ref TotalDelayUs, us);
+            if (due > 1) Interlocked.Increment(ref TimedBehind);
+            long old;
+            while ((old = Interlocked.Read(ref PeakDelayUs)) < us && Interlocked.CompareExchange(ref PeakDelayUs, us, old) != old) { }
+            Interlocked.Increment(ref TimedSteps);
+        }
 
         /// <summary>A step is sent when the screen should be done with the last one within this many seconds.</summary>
         private const double QueueSlack = 0.008;
@@ -102,11 +117,16 @@ namespace User.FXProRpmSync
             this.padTop = Math.Max(0, Math.Min(padTop, DashRenderer.Height - 460));
             ox = this.padLeft + (790 - pic.Width) / 2;
             oy = this.padTop + (460 - pic.Height) / 2;
-            loopSeconds = Math.Max(0.03, pic.Frames.Sum(f => Math.Max(0.03, f.Ms / 1000.0)));
+            loopSeconds = Math.Max(0.03, pic.LoopSeconds);
         }
 
         /// <summary>With the screen's RAM drive: play from its files; else the first frame as a picture.</summary>
         public bool UseTiles { get; set; }
+
+        // The controller can sleep until the next deadline, including during long holds. A still
+        // picture and the non-RAM fallback never request a high-resolution timer.
+        internal bool Timed => UseTiles && pic.UsesClock && pic.Frames.Count > 1;
+        internal double NextStepAt => nextAt < 0 ? 0 : Math.Max(nextAt, busyUntil - QueueSlack);
 
         public ScreenTiles Tiles => BuiltFor(pic).Tiles;
 
@@ -198,8 +218,17 @@ namespace User.FXProRpmSync
             int count = b.Steps.Count;
             if (count < 2) return; // a still
             // the loop starts when the first picture is sent (the screen is busy drawing it for what it costs)
-            if (nextAt < 0) { nextAt = now + Dwell(current); busyUntil = now + Cost(b.Steps[0]) / 1000.0; reportAt = now + 15; return; }
-            for (int draws = 0; draws < 4 && now >= nextAt && busyUntil <= now + QueueSlack; draws++)
+            if (nextAt < 0)
+            {
+                busyUntil = now + Cost(b.Steps[0]) / 1000.0;
+                // The initial full-screen picture can cost more than four animation steps. Don't
+                // queue a burst of patches to catch up with the time spent drawing the background.
+                double start = Timed ? Math.Max(now, busyUntil - Dwell(current)) : now;
+                nextAt = start + Dwell(current);
+                reportAt = start + 15;
+                return;
+            }
+            for (int draws = 0; draws < (Timed ? 1 : 4) && now >= nextAt && busyUntil <= now + QueueSlack; draws++)
             {
                 // the step that should be showing now, by the GIF's clock
                 int target = current, behind = 0;
@@ -210,6 +239,7 @@ namespace User.FXProRpmSync
                     end += whole * loopSeconds; behind += (int)whole * count;
                 }
                 while (end <= now) { target = (target + 1) % count; end += Dwell(target); behind++; }
+                if (!Quiet && Timed) MeasureDelay(now - nextAt, behind);
                 List<ScreenTile> tiles;
                 if (behind >= 2 && b.Full[target])
                 {
@@ -234,7 +264,7 @@ namespace User.FXProRpmSync
         /// <summary>How long one trip through the animation takes (its steps' times).</summary>
         private double loopSeconds;
 
-        private double Dwell(int frame) => Math.Max(0.03, pic.Frames[frame].Ms / 1000.0);
+        private double Dwell(int frame) => pic.FrameSeconds(pic.Frames[frame]);
 
         /// <summary>Sends the tiles; returns what the screen should take to draw them, in ms (the model).</summary>
         private double Draw(IScreenSink screen, List<ScreenTile> tiles)
@@ -269,7 +299,7 @@ namespace User.FXProRpmSync
         {
             if (reportAt < 0 || now < reportAt) return;
             double span = reports < 4 ? 15 : 300;
-            double loop = pic.Frames.Sum(f => f.Ms) / 1000.0;
+            double loop = loopSeconds;
             try
             {
                 SimHub.Logging.Current.Info($"[FXProRpmSync] GIF screensaver: {drawnSince} steps drawn and {skippedSince} skipped in {span:0} s " +

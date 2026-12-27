@@ -502,6 +502,10 @@ namespace User.FXProRpmSync
                     holdPixels = GifSaver.HoldArea == int.MaxValue ? (int?)null : GifSaver.HoldArea,
                     stepsDrawn = GifSaver.StepsDrawn,
                     stepsSkipped = GifSaver.StepsSkipped,
+                    timedSteps = System.Threading.Interlocked.Read(ref GifSaver.TimedSteps),
+                    timedBehind = System.Threading.Interlocked.Read(ref GifSaver.TimedBehind),
+                    totalDelayUs = System.Threading.Interlocked.Read(ref GifSaver.TotalDelayUs),
+                    peakDelayUs = System.Threading.Interlocked.Read(ref GifSaver.PeakDelayUs),
                 });
             }
             if (path == "/api/wheel/demo")

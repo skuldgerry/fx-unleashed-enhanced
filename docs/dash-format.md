@@ -272,3 +272,9 @@ In the local designer API, `GET /api/wheel/frames` returns cumulative `dashUpdat
 (ticks with at least one drawing command). Divide each counter's change by elapsed seconds. An unchanged value
 needs no command. Neither counter measures physical LCD refreshes. `dataHz` describes SimHub's input, which the
 wheel demo supplies independently. `GET /api/wheel` reports `activeDash`, `gameSending` and `rateLowered`.
+
+Since Enhanced 0.8.11, automatic rate control can recover from a slow dash startup. Two consecutive three-second
+windows with more than one sixth of the expected ticks missing still trigger a reduction to 30 Hz. Four steady
+windows at 29 or more ticks per second with at most two misses each allow another attempt at the requested rate.
+The wait doubles after each attempt up to 120 seconds. Thirty seconds without an overloaded window at full rate
+resets it. Manual caps and slow input still apply. Switching dashes resets the counters.

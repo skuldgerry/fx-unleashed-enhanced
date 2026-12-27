@@ -57,7 +57,7 @@ namespace User.FXProRpmSync
         public Dictionary<string, int> DashFrameRates = new Dictionary<string, int>();
         public int LimitFor(string dashId) =>
             dashId != null && DashFrameRates != null && DashFrameRates.TryGetValue(dashId, out int c) && c > 0 ? c : FrameRateLimit;
-        /// <summary>A 60 fps dash that keeps leaving frames out is shown at a steady 30 instead (the default).</summary>
+        /// <summary>Step down to 30 when overloaded, then retry the requested rate after steady operation.</summary>
         public bool AutoFrameRate = true;
         /// <summary>Wheel patch build 11: an update is sent only when the screen has answered that it's done with the one
         /// before. Off by default: on the wheel (2026-12-05) the wheel stopped reporting the screen's answers after a
@@ -983,16 +983,24 @@ namespace User.FXProRpmSync
             if (!ownData && SlowData) rate = Math.Min(rate, 10);
             return DashDefinition.Snap(rate);
         }
-        // (the automatic step down from 60 to 30, see the loop)
-        private int rateFrames, rateLate, rateStrikes;
-        private double rateWindowAt;
-        private bool rateLowered;
+        private readonly DashAutoRate autoRate = new DashAutoRate();
         private bool dashIsSaver;   // the dash showing is a screensaver (a clock, a picture): it draws from the PC's own data, so SimHub's data rate doesn't hold it back
         /// <summary>The dash showing was stepped down to 30 updates a second because it couldn't keep its own rate.</summary>
-        public bool RateLowered => rateLowered;
+        public bool RateLowered => renderer != null && autoRate.Lowered;
         private bool fastClock;
         [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
         [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint timeEndPeriod(uint ms);
+
+        private void SetFastClock(bool enabled)
+        {
+            if (fastClock == enabled) return;
+            try
+            {
+                if (enabled) fastClock = timeBeginPeriod(1) == 0;
+                else { timeEndPeriod(1); fastClock = false; }
+            }
+            catch { fastClock = false; }
+        }
 
         private void Loop()
         {
@@ -1018,13 +1026,13 @@ namespace User.FXProRpmSync
                     if (DashDefinition.RateOverride != s.ForceFrameRate)
                     {
                         DashDefinition.RateOverride = s.ForceFrameRate;
-                        if (dash != null && saver == null) { DashRate = rateWanted = RateFor(dash, demoOn || frameTesting || dashIsSaver); rateFrames = rateLate = rateStrikes = 0; rateWindowAt = 0; rateLowered = false; }   // (the dash showing follows at once)
+                        if (dash != null && saver == null) { DashRate = rateWanted = RateFor(dash, demoOn || frameTesting || dashIsSaver); autoRate.Reset(); }   // (the dash showing follows at once)
                     }
                     // (the user's limit changed, SimHub's data rate became known, the demo started: the dash follows)
                     if (dash != null && saver == null && renderer != null)
                     {
                         int want = RateFor(dash, demoOn || frameTesting || dashIsSaver);
-                        if (want != rateWanted) { DashRate = rateWanted = want; rateFrames = rateLate = rateStrikes = 0; rateWindowAt = 0; rateLowered = false; }
+                        if (want != rateWanted) { DashRate = rateWanted = want; autoRate.Reset(); }
                     }
                     bool testing = Testing;
                     if (!s.Enabled && !testing)
@@ -1063,11 +1071,14 @@ namespace User.FXProRpmSync
                     }
                     if (conn == null && neo == null && fx == null) Open();
                     RunFrame(s, source, testing, sleeping);
-                    // (a dash faster than 10 a second: the loop on a 1 ms clock while it shows)
-                    bool fast = renderer != null && DashRate > 10;
-                    if (fast != fastClock) { fastClock = fast; try { if (fast) timeBeginPeriod(1); else timeEndPeriod(1); } catch { } }
+                    // High resolution only while a fast dash or a timed animation needs it.
+                    var timedSaver = pendingTiles == null && saver is GifSaver gif && gif.Timed ? gif : null;
+                    double? saverDue = timedSaver?.NextStepAt ?? (pendingTiles == null ? (saver as ArtSaver)?.NextAnimationAt : null);
+                    bool fast = (renderer != null && DashRate > 10) || saverDue.HasValue;
+                    SetFastClock(fast);
                     // (waking just before the next update is due, not every millisecond)
-                    int untilNext = fast ? (int)Math.Floor((lastDash + 1.0 / DashRate - clock.Elapsed.TotalSeconds) * 1000) - 1 : 15;
+                    double dueAt = saverDue ?? (lastDash + 1.0 / Math.Max(10, DashRate));
+                    int untilNext = fast ? (int)Math.Floor((dueAt - clock.Elapsed.TotalSeconds) * 1000) - 1 : 15;
                     wake.WaitOne(Math.Max(1, Math.Min(15, untilNext))); // a settings change wakes it early, so the wheel shows it at once
                 }
                 catch (Exception ex)
@@ -1081,7 +1092,6 @@ namespace User.FXProRpmSync
                     wake.WaitOne(2000);
                 }
             }
-            if (fastClock) { fastClock = false; try { timeEndPeriod(1); } catch { } }
             Deactivate();
         }
 
@@ -2034,6 +2044,8 @@ namespace User.FXProRpmSync
             if (screen != null && key == screenKey) return;
             screenKey = key;
             renderer = null; dash = null; saver = null; tiledSaver = null;
+            autoRate.Reset();
+            DashRateNow = 0;
             pendingTiles = null; backgroundTiles = null; loadingTotal = 0; loadingKeep = null;
             if (screen == null)
             {
@@ -2098,7 +2110,7 @@ namespace User.FXProRpmSync
             FormulaBudgetMs = dash.PagedBindings ? 6 : 0;
             dashIsSaver = item != null;
             DashRate = rateWanted = RateFor(dash, demoOn || frameTesting || item != null); // (screensavers too: 60 unless they or the user say otherwise)
-            rateFrames = rateLate = rateStrikes = 0; rateWindowAt = 0; rateLowered = false;
+                autoRate.Reset();
             DashProblems = renderer.Check();
             loadingTitle = dash.Name;
             // a picture screensaver is drawn from the RAM like a dash (all its colours: with rectangles it was a few), the
@@ -2180,6 +2192,8 @@ namespace User.FXProRpmSync
             try { Undim(); screen.Release(page != null ? "page " + page : "page dp"); } catch { }
             screen.Dispose();
             screen = null; renderer = null; dash = null; screenKey = null; saver = null;
+            DashRateNow = 0;
+            autoRate.Reset();
             shownPage = page;
             SimHub.Logging.Current.Info("[FXProRpmSync] USB mode released the screen (" + (page != null ? "wheel dash " + page : "wheel's own dash") + ")");
         }
@@ -2358,23 +2372,13 @@ namespace User.FXProRpmSync
             }
             if (due)
             {
-                // A dash that can't keep its rate (updates that take the link or the screen longer than a frame, so
-                // frames are left out) looks worse than the same dash at a steady half of it: 60 goes to 30 when more
-                // than a sixth of the frames were left out in each of two 3 s stretches. Until the dash changes.
-                if (DashRate > 30)
+                int nextRate = autoRate.Observe(rateWanted, s.AutoFrameRate, now, now - lastDash);
+                if (nextRate != DashRate)
                 {
-                    rateFrames++;
-                    if (now - lastDash >= 2 * period) rateLate += Math.Min(10, (int)((now - lastDash) / period) - 1);
-                    if (now - rateWindowAt >= 3)
-                    {
-                        rateStrikes = rateWindowAt > 0 && rateLate * 6 > rateFrames + rateLate ? rateStrikes + 1 : 0;
-                        rateWindowAt = now; rateLate = rateFrames = 0;
-                        if (rateStrikes >= 2 && s.AutoFrameRate)
-                        {
-                            SimHub.Logging.Current.Info($"[FXProRpmSync] USB mode: this dash can't keep {DashRate} updates a second here: showing it at 30");
-                            DashRate = 30; rateStrikes = 0; rateLowered = true;
-                        }
-                    }
+                    SimHub.Logging.Current.Info(autoRate.Lowered
+                        ? $"[FXProRpmSync] USB mode: this dash can't keep {DashRate} updates a second here: showing it at 30"
+                        : $"[FXProRpmSync] USB mode: dash is steady again, trying {nextRate} updates a second");
+                    DashRate = nextRate;
                 }
                 lastDash = now - lastDash < 2 * period ? lastDash + period : now;   // (on a fixed grid at every rate: counted from `now` each time, 10 a second came out as 9)
                 v.Page = page;
@@ -2938,6 +2942,9 @@ namespace User.FXProRpmSync
         /// <summary>Gives the screen back (stock dash) and the LEDs (SimPro's colours).</summary>
         private void Deactivate(bool quiet = false)
         {
+            SetFastClock(false);
+            DashRateNow = 0;
+            autoRate.Reset();
             if (fx != null)
             {
                 try { leds?.Disable(); } catch { }
