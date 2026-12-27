@@ -14,9 +14,46 @@ static class RateRecoveryTests
         public void Flush() { }
     }
 
+    private static void TestWideTiles()
+    {
+        var d = new DashDefinition { WideTiles = true };
+        d.Elements.Add(new DashElement { Type = "rect", X = 0, Y = 0, W = 120, H = 480, Color = "#2D8795" });
+        using (var s = new PreviewScreen())
+        {
+            var wide = new DashRenderer(s, d, 0, 0).EnableTiles();
+            var small = new System.Drawing.Rectangle(79, 20, 2, 2);
+            Check("tiles: use two strips and share equal files", wide.GridTiles.Count == 2 && wide.FileCount == 1 &&
+                wide.Files.All(t => t.Jpeg.Length <= ScreenTiles.MaxPicture));
+            Check("tiles: restore the correct strips on both sides of the boundary",
+                wide.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 800, 240) &&
+                wide.SnapToGrid(new System.Drawing.Rectangle(70, 239, 5, 2)) == new System.Drawing.Rectangle(0, 0, 800, 480));
+            d.WideTiles = false;
+            var normal = new DashRenderer(s, d, 0, 0).EnableTiles();
+            Check("tiles: existing dashes keep the original grid", normal.GridTiles.Count == 15 &&
+                normal.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 160, 160));
+        }
+        // A detailed background cannot use oversize strips or quadrants.
+        using (var noise = new System.Drawing.Bitmap(800, 480))
+        {
+            var bounds = new System.Drawing.Rectangle(0, 0, 800, 480);
+            var locked = noise.LockBits(bounds, System.Drawing.Imaging.ImageLockMode.WriteOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            var pixels = new int[800 * 480];
+            var rnd = new Random(91);
+            for (int i = 0; i < pixels.Length; ++i) pixels[i] = rnd.Next(0x1000000) | (255 << 24);
+            try { System.Runtime.InteropServices.Marshal.Copy(pixels, 0, locked.Scan0, pixels.Length); }
+            finally { noise.UnlockBits(locked); }
+            var grid = new ScreenTiles();
+            grid.BuildGrid(noise, pixels, 0, true);
+            Check("tiles: oversize pictures fall back to regular cells", grid.GridTiles.Count == 15 &&
+                grid.Files.All(t => t.R.Width == 160 && t.R.Height == 160) &&
+                grid.SnapToGrid(new System.Drawing.Rectangle(170, 321, 2, 2)) == new System.Drawing.Rectangle(160, 320, 160, 160));
+        }
+    }
+
     private static void TestBackground()
     {
-        var d = new DashDefinition { NativeBackground = true };
+        var d = new DashDefinition { NativeBackground = true, WideTiles = true };
         d.Elements.Add(new DashElement { Type = "box", X = 302, Y = 121, W = 185, H = 200, Border = 3, Color = "#485452", Fill = "#000000" });
         d.Elements.Add(new DashElement { Type = "box", X = 487, Y = 121, W = 208, H = 200, Border = 3, Color = "#485452", Fill = "#000000" });
         d.Elements.Add(new DashElement { Type = "box", X = 80, Y = 328, W = 107, H = 50, Border = 3, Color = "#D01F1E" });
@@ -31,7 +68,7 @@ static class RateRecoveryTests
         {
             var r = new DashRenderer(s, d, 10, 20);
             r.UseTiles(true); r.DrawAll();
-            Check("drive: native base needs no file", r.Tiles.FileCount == 0);
+            Check("drive: native base needs no file", r.Tiles.FileCount == 0 && r.Tiles.GridTiles.Count == 0);
             var v = new DashValues();
             v.Set("pitLimiter", false); r.Update(v, 0);
             using (var original = (System.Drawing.Bitmap)s.Bitmap.Clone())
@@ -166,6 +203,7 @@ static class RateRecoveryTests
             && !ScreenRam.Fits(1000, 121) && !ScreenRam.Fits(320 * 1024 + 1, 1));
         Check("drive: previous incomplete and known clean sessions", !ScreenRam.Fits(285807 + 141 * 512, 141)
             && ScreenRam.Fits(285 * 1024, 114));
+        TestWideTiles();
         TestBackground();
         TestBlinkingWarning();
         TestBrakeBias();
@@ -176,6 +214,8 @@ static class RateRecoveryTests
         object Demo(string key, double time) => props.Get(key, values, time, out _);
         const string steering = "DataCorePlugin.GameRawData.Telemetry.dcPowerSteering";
         const string usage = "DataCorePlugin.Computed.Fuel_LitersPerLap";
+        const string pressure = "DataCorePlugin.GameRawData.Telemetry.FuelPress";
+        Check("demo: fuel pressure stays independent of tank volume", Demo(pressure, 1) is double pBar && pBar >= 5.5 && pBar <= 5.9);
         Check("demo: steering assistance is stable across a corner", Equals(Demo(steering, 1), 2) && Equals(Demo(steering, 7), 2));
         Check("demo: no false fuel consumption on the out lap", Demo(usage, 0) == null);
         values.Set("fuelLastLap", 2.5);

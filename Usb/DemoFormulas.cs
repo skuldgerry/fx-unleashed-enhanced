@@ -433,6 +433,8 @@ namespace User.FXProRpmSync
                 case "sessionbestlastlapdelta": case "alltimebestlastlapdelta": case "previouslap_00_deltatosessionbest": return last > 0 && best > 0 ? last - best : (object)null;
                 // Never substitute the fuel left in the tank for missing lap consumption.
                 case "fuel_litersperlap": return v.Raw("fuelLastLap") ?? DBNull.Value;
+                // iRacing abbreviates FuelPressure. The general fuel fallback is tank volume.
+                case "fuelpress": return 5.7 + 0.1 * Wave(n, t, 12);
                 // A steering assistance selector is a setting. The generic power estimate
                 // would keep its change popup open and obscure every other adjustment.
                 case "dcpowersteering": return 2;

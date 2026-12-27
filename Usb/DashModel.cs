@@ -78,6 +78,10 @@ namespace User.FXProRpmSync
         /// still use the drive. Restoring the instruments then needs no cached background files.</summary>
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool NativeBackground;
 
+        /// <summary>For dashboards that mostly restore whole pages, use fewer, wider cached
+        /// background pictures when the JPEGs fit. The normal grid remains the default.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool WideTiles;
+
         /// <summary>
         /// How many times a second the dash is updated: 10 (the default, also for 0), 15, 30 or 60. A fast dash gets the
         /// same bytes a second, so each update gets fewer (the frame budget, DashRenderer.BudgetBytes): it suits dashes

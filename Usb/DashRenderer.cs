@@ -288,9 +288,7 @@ namespace User.FXProRpmSync
             richBmp = BuildStaticBitmap(!def.NativeBackground);
             richPx = Pixels(richBmp);
             var t = new ScreenTiles();
-            for (int y = 0; !def.NativeBackground && y < Height; y += ScreenTiles.Grid)
-                for (int x = 0; x < Width; x += ScreenTiles.Grid)
-                    t.GridTiles.Add(ScreenTiles.Make(richBmp, richPx, new Rectangle(x, y, Math.Min(ScreenTiles.Grid, Width - x), Math.Min(ScreenTiles.Grid, Height - y)), TileQuality));
+            if (!def.NativeBackground) t.BuildGrid(richBmp, richPx, TileQuality, def.WideTiles);
             // what the screen shows from those tiles (their JPEGs decoded): a small area put back with fills uses these
             // colours, so it matches the tile around it (the exact colours left a faint seam along anti-aliased lines)
             shownPx = (int[])richPx.Clone();
@@ -478,10 +476,10 @@ namespace User.FXProRpmSync
                     if (grown == a) break;
                     a = grown;
                 }
-                if (a.Width <= 0 || a.Height <= 0 || ScreenTiles.Snap(a) == a) continue;
+                if (a.Width <= 0 || a.Height <= 0 || t.SnapToGrid(a) == a) continue;
                 // only where it pays: a box up to a sixth of the screen that the grid would put back with twice its area or
                 // more (a full-screen start-up screen or a big oval would just be another big file)
-                var grid = ScreenTiles.Snap(a);
+                var grid = t.SnapToGrid(a);
                 if (a.Width * a.Height > AreaTileMaxPixels || grid.Width * grid.Height < 2 * a.Width * a.Height) continue;
                 if (MergeRects(shownPx, Width, a).Count <= TileRepaintFills) continue; // put back with fills anyway
                 areas.Add(a);
@@ -2209,7 +2207,7 @@ namespace User.FXProRpmSync
                         }
                 grown = Clip(grown);
                 // a tile is drawn whole: what else it covers is put back too (an overlay's own area tile when it holds it)
-                if (fromTiles) grown = AreaTileFor(grown)?.R ?? ScreenTiles.Snap(grown);
+                if (fromTiles) grown = AreaTileFor(grown)?.R ?? Tiles.SnapToGrid(grown);
                 if (grown == area) break;
                 area = grown;
             }

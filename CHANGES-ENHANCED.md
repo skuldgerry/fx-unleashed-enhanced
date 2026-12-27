@@ -18,6 +18,8 @@ Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanc
 - A logo over a solid panel can use its cached picture even when the panel covers a live bar.
 - Blinking captions now clear back to the warning panel when it covers an opaque number.
 - Animation timing starts after the last file transfer. The designer reports live data separately from its simulated lap.
+- Dashes with full-screen page changes can request `WideTiles` to restore the background from two or four pictures when they fit. Existing dashes keep their original grid.
+- Demo fuel pressure has its own signal, independent of the amount of fuel in the tank.
 - The screen cache keeps at most 120 files and defaults to 320 KiB including overhead. Oversized caches left by older versions are rebuilt on connection. A dash with `NativeBackground` restores its base layer using screen fills, independently of cached pictures.
 
 ## 0.8.10

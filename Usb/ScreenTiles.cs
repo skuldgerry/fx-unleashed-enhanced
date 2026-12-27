@@ -36,6 +36,41 @@ namespace User.FXProRpmSync
         /// ~600 bytes) but put back more around a change; measured on a busy background: 160 px ~ one full picture.</summary>
         public const int Grid = 160;
         public const long Quality = 88;
+        private int cellWidth = Grid, cellHeight = Grid;
+
+        /// <summary>Complete pages pay a fixed decode cost for each picture. Try two horizontal
+        /// strips, then four quadrants, retaining the regular grid for detailed artwork.</summary>
+        public void BuildGrid(Bitmap bitmap, int[] pixels, long quality, bool wide)
+        {
+            bool TryGrid(int w, int h)
+            {
+                GridTiles.Clear();
+                for (int y = 0; y < bitmap.Height; y += h)
+                    for (int x = 0; x < bitmap.Width; x += w)
+                    {
+                        var r = new Rectangle(x, y, Math.Min(w, bitmap.Width - x), Math.Min(h, bitmap.Height - y));
+                        // Size the grid at the wheel's quality, even for a high-quality reference
+                        // render. Only register the chosen files. A rejected grid is never used.
+                        var tile = Make(bitmap, pixels, r, w == Grid ? quality : Quality, register: false);
+                        if (w != Grid && tile.Jpeg != null && tile.Jpeg.Length > MaxPicture) return false;
+                        GridTiles.Add(tile);
+                    }
+                for (int i = 0; i < GridTiles.Count; ++i)
+                {
+                    var tile = GridTiles[i];
+                    if (tile.Name == null) continue;
+                    if (w != Grid && quality > 0 && quality != Quality)
+                        GridTiles[i] = Make(bitmap, pixels, tile.R, quality);
+                    else Registry[tile.Name] = tile.Jpeg;
+                }
+                cellWidth = w;
+                cellHeight = h;
+                return true;
+            }
+            int half = (bitmap.Height + 1) / 2;
+            if (wide && (TryGrid(bitmap.Width, half) || TryGrid((bitmap.Width + 1) / 2, half))) return;
+            TryGrid(Grid, Grid);
+        }
 
         public readonly List<ScreenTile> GridTiles = new List<ScreenTile>();
         /// <summary>By element index.</summary>
@@ -72,16 +107,18 @@ namespace User.FXProRpmSync
         public IEnumerable<ScreenTile> GridTilesIn(Rectangle area) => GridTiles.Where(t => t.R.IntersectsWith(area));
 
         /// <summary>A rectangle grown to whole grid cells.</summary>
-        public static Rectangle Snap(Rectangle r)
+        public Rectangle SnapToGrid(Rectangle r) => Snap(r, cellWidth, cellHeight);
+
+        public static Rectangle Snap(Rectangle r, int width = Grid, int height = Grid)
         {
             if (r.Width <= 0 || r.Height <= 0) return r;
-            int x0 = r.Left / Grid * Grid, y0 = r.Top / Grid * Grid;
-            int x1 = (r.Right + Grid - 1) / Grid * Grid, y1 = (r.Bottom + Grid - 1) / Grid * Grid;
+            int x0 = r.Left / width * width, y0 = r.Top / height * height;
+            int x1 = (r.Right + width - 1) / width * width, y1 = (r.Bottom + height - 1) / height * height;
             return Rectangle.Intersect(Rectangle.FromLTRB(x0, y0, x1, y1), new Rectangle(0, 0, DashRenderer.Width, DashRenderer.Height));
         }
 
         /// <summary>A tile of `bmp` (full-colour static layer, 32 bpp) over `r`, `px` being its RGB565 pixels.</summary>
-        public static ScreenTile Make(Bitmap bmp, int[] px, Rectangle r, long quality = 0)
+        public static ScreenTile Make(Bitmap bmp, int[] px, Rectangle r, long quality = 0, bool register = true)
         {
             var t = new ScreenTile { R = r };
             int c0 = px[r.Y * DashRenderer.Width + r.X];
@@ -93,7 +130,7 @@ namespace User.FXProRpmSync
             using (var part = bmp.Clone(r, PixelFormat.Format24bppRgb))
                 t.Jpeg = Jpeg(part, quality > 0 ? quality : Quality);
             t.Name = NameFor(t.Jpeg);
-            Registry[t.Name] = t.Jpeg;
+            if (register) Registry[t.Name] = t.Jpeg;
             return t;
         }
 
