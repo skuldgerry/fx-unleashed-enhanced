@@ -140,6 +140,44 @@ static class RateRecoveryTests
         }
     }
 
+    private static void TestPitReadings()
+    {
+        DashValues Read(double? speed, double limit)
+        {
+            var d = new DashValues();
+            d.Set("speed", speed);
+            d.SetPitReadings(limit);
+            return d;
+        }
+        bool Test(double speed, double limit, double excess, bool alert)
+        {
+            var d = Read(speed, limit);
+            return d.Number("pitSpeedLimit") == limit && d.Number("pitSpeedExcess") == excess &&
+                d.Truthy("pitSpeeding") == alert;
+        }
+        Check("pit: exact threshold and fractional violations", Test(58,60,0,false) && Test(60,60,0,false) &&
+            Test(60.01,60,0,true) && Test(60.5,60,1,true) && Test(62,60,2,true));
+        Check("pit: both numbers use the same sample", Test(139,60,79,true) && Test(106,60,46,true));
+        double mph = DashValues.ParsePitSpeed("50.00 mph");
+        Check("pit: mph conversion, whole displayed gap and exact alert", Test(80.25,mph,0,false) &&
+            Test(80.7,mph,1,true) && Test(81,mph,1,true));
+        bool Unknown(DashValues d) => !d.Has("pitSpeeding") && !d.Has("pitSpeedExcess");
+        Check("pit: missing data stays neutral", Unknown(Read(null,60)) && Unknown(Read(double.NaN,60)) &&
+            Unknown(Read(60,0)) && Unknown(Read(60,-1)) && Unknown(Read(60,double.NaN)) &&
+            Unknown(Read(60,double.PositiveInfinity)) && !Read(60,0).Has("pitSpeedLimit"));
+        var lap = new UsbDemo();
+        bool matched = true;
+        for (int i = 0; i < 1800; ++i)
+        {
+            var v = lap.Step(1.0 / 60);
+            double speed = v.Number("speed") ?? -1;
+            matched &= speed >= 0 && v.Number("pitSpeedLimit") == 60 &&
+                v.Truthy("pitSpeeding") == (speed > 60) &&
+                v.Number("pitSpeedExcess") == Math.Max(0, Math.Round(speed, MidpointRounding.AwayFromZero) - 60);
+        }
+        Check("pit: demo speed and excess agree for 1800 consecutive updates", matched);
+    }
+
     private static void TestBrakeBias()
     {
         var motion = new BrakeBiasMotion();
@@ -223,6 +261,7 @@ static class RateRecoveryTests
         TestWideTiles();
         TestBackground();
         TestBlinkingWarning();
+        TestPitReadings();
         TestBrakeBias();
         TestCoveredBar();
         var props = new DemoProps();

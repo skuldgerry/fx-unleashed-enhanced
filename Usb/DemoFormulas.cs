@@ -339,6 +339,7 @@ namespace User.FXProRpmSync
     /// </summary>
     internal sealed class DemoProps
     {
+        public const double DemoPitLimit = 60.0;
         private static readonly HashSet<string> TimeKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "currentLapTime", "lastLapTime", "bestLapTime", "predictedLap" };
 
         private static readonly Dictionary<string, string> RawKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -447,7 +448,7 @@ namespace User.FXProRpmSync
                 case "carsettings_rpmredlinereached": return (v.Number("rpmPercent") ?? 0) >= 96 ? 1 : 0;
                 case "carsettings_redlinedisplayedpercent": return 96.0;
                 case "drivercaridlerpm": return 1200.0;
-                case "trackpitspeedlimit": return 60.0;
+                case "trackpitspeedlimit": return DemoPitLimit;
             }
             return null;
         }

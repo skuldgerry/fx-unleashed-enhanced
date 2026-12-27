@@ -35,6 +35,9 @@ namespace User.FXProRpmSync
             ("waterTemp", "Water temperature"), ("oilTemp", "Oil temperature"),
             ("gearText", "Gear as text (R, N, 1...)"), ("rpmPercent", "RPM as % of max"), ("gameRunning", "A game is running"),
             ("absActive", "ABS working now"), ("tcActive", "TC working now"), ("pitLimiter", "Pit limiter on"),
+            ("pitSpeedLimit", "Pit speed limit in km/h, empty if unknown"),
+            ("pitSpeedExcess", "Whole km/h above the displayed pit limit, zero below it, empty if unknown"),
+            ("pitSpeeding", "Above the exact pit speed limit, empty if unknown"),
             ("spotterLeft", "A car on your left"), ("spotterRight", "A car on your right"), ("lapInvalid", "This lap is invalidated"),
             ("page", "The dash's page shown now (0 = the first); \"page:N\" in Visible = only on page N"),
             ("page2", "The page shown now in the dash's second set of pages (PageSets; also page3, page4); \"page2:N\" in Visible = only on its page N"),
@@ -304,6 +307,7 @@ namespace User.FXProRpmSync
             Try(() => { r.Game = data.GameName ?? ""; r.Track = d.TrackId ?? ""; });
             Try(() => { r.IndicatorLeft = d.TurnIndicatorLeft != 0; r.IndicatorRight = d.TurnIndicatorRight != 0; });
             Try(() => r.PitSpeedLimit = PitSpeedFromGame(pm, d));
+            r.SetPitReadings(r.PitSpeedLimit);
             Try(() => r.LiftCoast = Math.Max(0, Math.Min(255, Prop(pm, RawData + "PlayerNativeTelemetry.mLiftAndCoastProgress") ?? 0)) / 2.55);
             Try(() =>
             {
@@ -340,6 +344,19 @@ namespace User.FXProRpmSync
         private static void Try(Action a) { try { a(); } catch { } }
 
         private static bool firstLapNoted;
+
+        /// <summary>Use the exact same sample as the dash speed. Formulas polled at 10 Hz can trail
+        /// a fast-changing speed. The alert compares unrounded values, even on an integer display.</summary>
+        internal void SetPitReadings(double limit)
+        {
+            if (!(limit > 0) || double.IsInfinity(limit)) return;
+            Set("pitSpeedLimit", limit);
+            var speed = Number("speed");
+            if (!speed.HasValue) return;
+            Set("pitSpeeding", speed.Value > limit);
+            double Shown(double x) => Math.Round(x, MidpointRounding.AwayFromZero);
+            Set("pitSpeedExcess", Math.Max(0, Shown(speed.Value) - Shown(limit)));
+        }
 
         /// <summary>
         /// The pit speed limit in km/h from what the game gives: iRacing's track info ("60.00 kph" / "45.00 mph"), the F1 games'
@@ -402,6 +419,7 @@ namespace User.FXProRpmSync
             int gear = (int)t.Get("gear");
             r.Set("speed", t.Get("speed"));
             r.SpeedKmh = t.Get("speed");
+            r.SetPitReadings(DemoProps.DemoPitLimit);
             r.InPitLane = t.Get("isInPitLane") > 0;
             r.Set("gear", (double)gear);
             r.GearKey = gear < 0 ? "R" : gear == 0 ? "N" : gear.ToString(CultureInfo.InvariantCulture);
