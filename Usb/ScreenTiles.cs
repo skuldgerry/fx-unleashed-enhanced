@@ -282,8 +282,15 @@ namespace User.FXProRpmSync
     {
         private static readonly ConcurrentDictionary<string, ScreenTiles> cache = new ConcurrentDictionary<string, ScreenTiles>();
 
-        private static string Key(DashDefinition d) =>
-            (d.Id ?? "") + "|" + Newtonsoft.Json.JsonConvert.SerializeObject(d.Elements).GetHashCode() + "|" + (d.Images?.Count ?? 0);
+        // A designer edit can change the grid or replace artwork in place without
+        // adding elements. In either case the old upload plan no longer matches.
+        private static string Key(DashDefinition d)
+        {
+            var layout = Newtonsoft.Json.JsonConvert.SerializeObject(new { d.Elements, d.NativeBackground, d.WideTiles });
+            var art = d.Images == null ? "" : string.Join(",", d.Images.Select(pair =>
+                pair.Key.GetHashCode() + ":" + (pair.Value?.GetHashCode() ?? 0)));
+            return (d.Id ?? "") + "|" + layout.GetHashCode() + "|" + art;
+        }
 
         /// <summary>The dash's tiles (as the wheel gets them), or null if it can't be drawn.</summary>
         public static ScreenTiles TilesOf(DashDefinition d)

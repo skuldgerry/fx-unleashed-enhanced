@@ -17,21 +17,22 @@ static class RateRecoveryTests
     private static void TestWideTiles()
     {
         var d = new DashDefinition { WideTiles = true };
-        d.Elements.Add(new DashElement { Type = "rect", X = 0, Y = 0, W = 120, H = 480, Color = "#2D8795" });
-        using (var s = new PreviewScreen())
-        {
-            var wide = new DashRenderer(s, d, 0, 0).EnableTiles();
-            var small = new System.Drawing.Rectangle(79, 20, 2, 2);
-            Check("tiles: use two strips and share equal files", wide.GridTiles.Count == 2 && wide.FileCount == 1 &&
-                wide.Files.All(t => t.Jpeg.Length <= ScreenTiles.MaxPicture));
-            Check("tiles: restore the correct strips on both sides of the boundary",
-                wide.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 800, 240) &&
-                wide.SnapToGrid(new System.Drawing.Rectangle(70, 239, 5, 2)) == new System.Drawing.Rectangle(0, 0, 800, 480));
-            d.WideTiles = false;
-            var normal = new DashRenderer(s, d, 0, 0).EnableTiles();
-            Check("tiles: existing dashes keep the original grid", normal.GridTiles.Count == 15 &&
-                normal.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 160, 160));
-        }
+        // Inset the same rectangle in each strip so both get identical antialiased edges.
+        foreach (int top in new[] { 10, 250 })
+            d.Elements.Add(new DashElement { Type = "rect", X = 0, Y = top, W = 120, H = 210, Color = "#2D8795" });
+        var wide = DashRam.TilesOf(d);
+        var small = new System.Drawing.Rectangle(79, 20, 2, 2);
+        Check("tiles: use two strips and share equal files", wide.GridTiles.Count == 2 && wide.FileCount == 1 &&
+            wide.Files.All(t => t.Jpeg.Length <= ScreenTiles.MaxPicture));
+        Check("tiles: restore the correct strips on both sides of the boundary",
+            wide.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 800, 240) &&
+            wide.SnapToGrid(new System.Drawing.Rectangle(70, 239, 5, 2)) == new System.Drawing.Rectangle(0, 0, 800, 480));
+        d.WideTiles = false;
+        var normal = DashRam.TilesOf(d);
+        Check("tiles: existing dashes keep the original grid", normal.GridTiles.Count == 15 &&
+            normal.SnapToGrid(small) == new System.Drawing.Rectangle(0, 0, 160, 160));
+        d.NativeBackground = true;
+        Check("tiles: a native background invalidates a cached plan", DashRam.TilesOf(d).GridTiles.Count == 0);
         // A detailed background cannot use oversize strips or quadrants.
         using (var noise = new System.Drawing.Bitmap(800, 480))
         {
@@ -48,6 +49,17 @@ static class RateRecoveryTests
             Check("tiles: oversize pictures fall back to regular cells", grid.GridTiles.Count == 15 &&
                 grid.Files.All(t => t.R.Width == 160 && t.R.Height == 160) &&
                 grid.SnapToGrid(new System.Drawing.Rectangle(170, 321, 2, 2)) == new System.Drawing.Rectangle(160, 320, 160, 160));
+            // Two narrow areas of detail per strip fit into four quadrants.
+            for (int i = 0; i < pixels.Length; ++i)
+                if (i % 400 >= 80) pixels[i] = 255 << 24;
+            locked = noise.LockBits(bounds, System.Drawing.Imaging.ImageLockMode.WriteOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try { System.Runtime.InteropServices.Marshal.Copy(pixels, 0, locked.Scan0, pixels.Length); }
+            finally { noise.UnlockBits(locked); }
+            grid.BuildGrid(noise, pixels, 0, true);
+            Check("tiles: intermediate detail uses four quadrants", grid.GridTiles.Count == 4 &&
+                grid.Files.All(t => t.Jpeg.Length <= ScreenTiles.MaxPicture) &&
+                grid.SnapToGrid(new System.Drawing.Rectangle(399, 250, 2, 4)) == new System.Drawing.Rectangle(0, 240, 800, 240));
         }
     }
 
@@ -167,6 +179,11 @@ static class RateRecoveryTests
         data.Elements.Add(new DashElement { Type = "bar", Bind = "rpm", W = 160, H = 12, Min = 0, Max = 8000, Y = 40 });
         data.Elements.Add(new DashElement { Type = "rect", W = 200, H = 100, Visible = cover, Color = "#000000" });
         data.Elements.Add(new DashElement { Type = "image", Image = "badge", X = 40, Y = 20, W = 80, H = 52, Visible = cover });
+        var oldPlan = DashRam.TilesOf(data);
+        var badge = data.Images["badge"];
+        data.Images["badge"] = "";
+        Check("tiles: replacing a picture with the same key invalidates the plan", DashRam.TilesOf(data) != oldPlan);
+        data.Images["badge"] = badge;
         var sink = new Sink();
         var render = new DashRenderer(sink, data, 10, 20);
         render.EnableTiles(); render.UseTiles(true); render.DrawAll();
