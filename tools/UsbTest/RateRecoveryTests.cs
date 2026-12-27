@@ -148,6 +148,20 @@ static class RateRecoveryTests
 
     public static void Run()
     {
+        var feed = new DashFeed();
+        var real = new DashValues { Running = true };
+        var demoFrame = new DashValues { Running = true };
+        long start = 10 * TimeSpan.TicksPerSecond;
+        feed.Publish(new DashValues(), start);
+        feed.Displayed = demoFrame;
+        Check("telemetry: a recent idle poll cannot make a demo look live", feed.LiveAt(start + 1) == null && feed.Displayed == demoFrame);
+        feed.Publish(real, start);
+        feed.Displayed = demoFrame;
+        Check("telemetry: live and displayed values are independent", feed.LiveAt(start + 1) == real && feed.Displayed == demoFrame);
+        Check("telemetry: demo activity cannot extend the live window",
+            feed.LiveAt(start + 2 * TimeSpan.TicksPerSecond) == null && feed.LiveAt(start - 1) == null);
+        feed.Publish(null, start + 1);
+        Check("telemetry: idle clears both frames", feed.LiveAt(start + 2) == null && feed.Displayed == null);
         Check("drive: caps both file count and bytes", ScreenRam.Fits(320 * 1024, 120)
             && !ScreenRam.Fits(1000, 121) && !ScreenRam.Fits(320 * 1024 + 1, 1));
         Check("drive: previous incomplete and known clean sessions", !ScreenRam.Fits(285807 + 141 * 512, 141)

@@ -402,6 +402,28 @@ namespace User.FXProRpmSync
         public static WheelSettings Defaults(WheelModel m) => new WheelSettings { LightPreset = LightPresets.For(m)[0].Id };
     }
 
+    /// <summary>A demo can replace the displayed frame, but cannot supply live telemetry.</summary>
+    internal sealed class DashFeed
+    {
+        private volatile DashValues game;
+        private long ticks;
+        public volatile DashValues Displayed;
+
+        public void Publish(DashValues v, long utcTicks)
+        {
+            game = v;
+            Interlocked.Exchange(ref ticks, utcTicks);
+            Displayed = v;
+        }
+
+        public DashValues LiveAt(long utcTicks)
+        {
+            var v = game;
+            long age = utcTicks - Interlocked.Read(ref ticks);
+            return v?.Running == true && age >= 0 && age < TimeSpan.TicksPerSecond * 2 ? v : null;
+        }
+    }
+
     /// <summary>
     /// USB mode: drives the FX Pro's screen and every LED over the wheel's own USB while a game (or the demo) runs, and
     /// gives both back to the wheel/SimPro when it stops. Runs on its own thread: 30 LED frames/s, 10 dash updates/s
@@ -416,8 +438,7 @@ namespace User.FXProRpmSync
         private volatile bool stop;
         private readonly AutoResetEvent wake = new AutoResetEvent(false);
 
-        private DashValues latest;
-        private long latestTicks;
+        private readonly DashFeed feed = new DashFeed();
         private volatile bool demoOn;
         private long testUntilTicks;
         private int settingsVersion, appliedVersion = -1;
@@ -509,7 +530,7 @@ namespace User.FXProRpmSync
         public string ActiveDashName => dash?.Name;
         public long ScreenBytes => screen?.Bytes ?? 0;
         /// <summary>The last values shown (for the settings page's preview).</summary>
-        public DashValues Latest => Volatile.Read(ref latest);
+        public DashValues Latest => feed.Displayed;
         /// <summary>The last LED frame sent (for the settings page's preview).</summary>
         public LedColor[] LastFrame { get; private set; }
         public List<string> DashProblems { get; private set; } = new List<string>();
@@ -637,8 +658,7 @@ namespace User.FXProRpmSync
             if (v != null && v.Running) Interlocked.Exchange(ref gameTicks, DateTime.UtcNow.Ticks);
             if (demoOn || Testing) return;
             biasMotion.Sample(v, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency, plugin?.DashCarKey);
-            Volatile.Write(ref latest, v);
-            Interlocked.Exchange(ref latestTicks, DateTime.UtcNow.Ticks);
+            feed.Publish(v, DateTime.UtcNow.Ticks);
         }
 
         /// <summary>A frame of lights from ATSR-Hub (DataUpdate, ~30/s).</summary>
@@ -771,7 +791,7 @@ namespace User.FXProRpmSync
         }
 
         /// <summary>SimHub's current values while a game runs (else null), for the designer's live render.</summary>
-        public DashValues LiveNow => LiveFresh ? latest : null;
+        public DashValues LiveNow => feed.LiveAt(DateTime.UtcNow.Ticks);
 
         public void SetDemo(bool on) => SetDemo(on, null);
 
@@ -899,7 +919,7 @@ namespace User.FXProRpmSync
             wake.Set();
         }
 
-        private bool LiveFresh => latest?.Running == true && DateTime.UtcNow.Ticks - Interlocked.Read(ref latestTicks) < TimeSpan.FromSeconds(2).Ticks;
+        private bool LiveFresh => LiveNow != null;
 
         private volatile string lentFor;
         private volatile bool lentIdle, reprobe;
@@ -2280,7 +2300,7 @@ namespace User.FXProRpmSync
             if (run != null)
             {
                 v = run.Values(now);
-                Volatile.Write(ref latest, v);
+                feed.Displayed = v;
                 State = "Scenario";
                 Detail = $"Playing \"{run.Scenario.Title}\": {run.NoteAt(now)}.";
             }
@@ -2297,14 +2317,14 @@ namespace User.FXProRpmSync
                     if (showcase == null || showcaseFor != dash) { showcase = new OverlayShowcase(dash); showcaseFor = dash; }
                     showcase.Apply(v, now - demoStart);
                 }
-                Volatile.Write(ref latest, v);
+                feed.Displayed = v;
                 State = testing ? "Test" : previewDemo ? "Designer preview" : "Demo";
                 Detail = testing ? (model.HasScreen ? "Showing the demo for a few seconds: the dash should be steady, with no stock dash flickering through." : "Showing the lights on a simulated lap for a few seconds.")
                        : previewDemo ? "Showing the dash from the designer with the simulated lap." : "Running a simulated lap on the wheel.";
             }
             else if (source)
             {
-                v = latest;
+                v = LiveNow ?? new DashValues();
                 RememberSession(s, v, now);
                 State = previewDash != null ? "Designer preview" : "Active";
                 Detail = previewDash != null ? "Showing the dash from the designer with live data." : !s.DrawsLights ? (model.HasScreen ? "Driving the dash from SimHub; the lights are SimPro's" : "The lights are SimPro's") + (s.RevLightsViaSimPro ? ", with each car's rev lights set there." : ".")
@@ -2576,7 +2596,12 @@ namespace User.FXProRpmSync
             // freezes the screen for ~0.3 s, which made the screensaver choppy for half a minute (2026-10-01)
             var rotation = RotationFiles(loadingKeep, files.Sum(f => ScreenRam.Accounted(f.Jpeg.Length)), now, 0);
             var missing = files.Where(f => !ram.Has(f.Name)).Concat(rotation).ToList();
-            if (missing.Count == 0) { ts.UseTiles = true; return; }
+            if (missing.Count == 0)
+            {
+                ts.UseTiles = true;
+                RamStatus = $"Screensaver drawn from the screen's RAM ({tiles.Bytes / 1024} KB).";
+                return;
+            }
             if (rotation.Count > 0) loadingTitle = "Your dashes";
             pendingTiles = missing; loadingTotal = missing.Count; loadStart = now;
         }
@@ -2585,13 +2610,15 @@ namespace User.FXProRpmSync
         private ScreenTiles ShownTiles => renderer?.Tiles ?? tiledSaver?.Tiles;
 
         /// <summary>Draws what shows now in full: from its tiles, or (they don't fit) as before.</summary>
-        private void DrawShown(bool fromTiles, double now)
+        private void DrawShown(bool fromTiles)
         {
             if (renderer != null) { renderer.UseTiles(fromTiles && renderer.Tiles != null); renderer.DrawAll(); return; } // no tiles: a dash set to skip the RAM
             if (saver == null) return;
             if (tiledSaver != null) tiledSaver.UseTiles = fromTiles;
             saver.Start();
-            if (fromTiles) saver.Step(screen, now, 10000); // a few commands: all of it in this frame
+            // The final upload and return to command mode can take over half a second.
+            // Start the saver clock when we actually send its first picture.
+            if (fromTiles) saver.Step(screen, clock.Elapsed.TotalSeconds, 10000);
         }
 
         private int loadingTotal;
@@ -2763,9 +2790,9 @@ namespace User.FXProRpmSync
                     ok = ram.Has(t.Name) || ram.Upload(screen, t, keep, now);
                     // the batch's end (or a failure): make sure the screen is back in command mode before drawing
                     if (!ok || pendingTiles.Count == 0) ram.Unstick(screen, t.Name);
-                    if (!ok) DrawShown(false, now);
+                    if (!ok) DrawShown(false);
                     else if (pendingTiles.Count > 0) DrawLoading();
-                    else DrawShown(true, now);
+                    else DrawShown(true);
                 });
                 if (!ok)
                 {
@@ -2825,7 +2852,7 @@ namespace User.FXProRpmSync
                 try { ok = ram.Has(t.Name) || ram.Upload(screen, t, keep, now); }
                 finally { ScreenRam.ArmMs = a; ScreenRam.PacketMs = pk; ScreenRam.DoneMs = d; }
                 if (!ok || last) ram.Unstick(screen, t.Name);
-                DrawShown(true, now);
+                DrawShown(true);
             });
             nextBackground = clock.Elapsed.TotalSeconds + 0.1; // values update in between
             if (!ok) { backgroundTiles = null; return; } // no room: the rest loads when it shows
