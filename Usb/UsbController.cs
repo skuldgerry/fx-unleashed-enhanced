@@ -499,7 +499,7 @@ namespace User.FXProRpmSync
         {
             var d = dash;
             var all = d == null ? Enumerable.Empty<string>() : d.PagedBindings ? d.BindingsOn(DashPageIn) : d.Bindings;
-            dashProps = all.Where(b => b.StartsWith("prop:", StringComparison.OrdinalIgnoreCase) || SimHubFormulas.IsFormula(b)).ToArray();
+            dashProps = TemerarioInstruments.Expand(all).Where(b => b.StartsWith("prop:", StringComparison.OrdinalIgnoreCase) || SimHubFormulas.IsFormula(b)).ToArray();
             UpdateProps();
         }
 
@@ -651,12 +651,16 @@ namespace User.FXProRpmSync
         }
 
         private readonly BrakeBiasMotion biasMotion = new BrakeBiasMotion();
+        private readonly TemerarioInstruments temerarioInstruments = new TemerarioInstruments();
 
         public void Publish(DashValues v)
         {
             NoteSpotter(v);
             if (v != null && v.Running) Interlocked.Exchange(ref gameTicks, DateTime.UtcNow.Ticks);
             if (demoOn || Testing) return;
+            if (PorscheHeadlights.Routed(Volatile.Read(ref lights), model, v) && S.DrawsLights && S.LightsFrom == LightsSource.BuiltIn)
+                v.Set(PorscheHeadlights.OnScreen, false);
+            temerarioInstruments.Sample(v);
             biasMotion.Sample(v, System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency, plugin?.DashCarKey);
             feed.Publish(v, DateTime.UtcNow.Ticks);
         }

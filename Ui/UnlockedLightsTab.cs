@@ -1176,6 +1176,24 @@ namespace User.FXProRpmSync
                 "On: a car whose dash has its own pit limiter lights (iRacing) shows those. Off: these lights for every car. Lights saved for a car in its own card above always win.");
             gameLimiter.Margin = new Thickness(170, 0, 0, 10);
             groupEditor.Children.Add(gameLimiter);
+            if (model == WheelModel.FxPro)
+            {
+                var m4Pit = Theme.Switch("M4 GT3 pit lights (iRacing)", p.IRacingM4Pit,
+                    v => { if (!loading) { p.IRacingM4Pit = v; Changed(); } },
+                    "With the car's own limiter lights, flash red and magenta on the right in sync with the top pair and show four yellow lamps just over the limit. Alerts take priority.");
+                m4Pit.Margin = new Thickness(170, 0, 0, 10);
+                groupEditor.Children.Add(m4Pit);
+                var ferrariPit = Theme.Switch("296 GT3 pit lights (iRacing)", p.IRacing296Pit,
+                    v => { if (!loading) { p.IRacing296Pit = v; Changed(); } },
+                    "Flash all six side LEDs with the Ferrari's white pit limiter lights. ABS, TC and other alerts take priority.");
+                ferrariPit.Margin = new Thickness(170, 0, 0, 10);
+                groupEditor.Children.Add(ferrariPit);
+                var mclarenPit = Theme.Switch("720S GT3 pit lights (iRacing)", p.IRacing720SPit,
+                    v => { if (!loading) { p.IRacing720SPit = v; Changed(); } },
+                    "Flash all six side LEDs white twice a second while the McLaren's pit row is green. ABS, TC and other alerts take priority.");
+                mclarenPit.Margin = new Thickness(170, 0, 0, 10);
+                groupEditor.Children.Add(mclarenPit);
+            }
             if (p.Limiter == null) p.Limiter = new LimiterLook();
             groupEditor.Children.Add(LimiterEditor(p.Limiter, () => { if (!loading) { Changed(); previewState = CarState.PitLimiter; BuildStateChips(); } }));
 
@@ -1185,7 +1203,7 @@ namespace User.FXProRpmSync
 
             groupEditor.Children.Add(HeadingRow(Section("While driving"),
                 HoldPlay(() => CarState.Driving, "Puts the wheel in \"Driving\": switch the two below and see what they do to the buttons, encoders and side lights.")));
-            groupEditor.Children.Add(Theme.Note("These two change what the effects picked above do on track, and both start switched on."));
+            groupEditor.Children.Add(Theme.Note("Hold still and Side lights dark change the effects on track. Both are on by default."));
             var still = Theme.Switch("Hold still", p.StillWhileDriving, v => { if (!loading) { p.StillWhileDriving = v; Changed(); previewState = CarState.Driving; BuildStateChips(); showDrivingNote(); } },
                 "On: the buttons and encoders show one still frame of their effect instead of animating. Off: they keep moving.");
             still.Margin = new Thickness(170, 0, 0, 10);
@@ -1194,6 +1212,19 @@ namespace User.FXProRpmSync
                 "On: the lights beside the rev bar stay off while you drive and only light for alerts (spotter, flags).");
             sides.Margin = new Thickness(170, 0, 0, 10);
             groupEditor.Children.Add(sides);
+            if (model == WheelModel.FxPro)
+            {
+                var beams = Theme.Switch("911 GT3 R headlight flash (iRacing)", p.IRacingPorscheFlash,
+                    v => { if (!loading) { p.IRacingPorscheFlash = v; Changed(); } },
+                    "Flash the upper side pair blue four times per press. ABS, TC and other alerts have priority. Compatible dashboards hide their duplicate flash.");
+                beams.Margin = new Thickness(170, 0, 0, 10);
+                groupEditor.Children.Add(beams);
+                var temerarioSides = Theme.Switch("Temerario GT3 side lights (iRacing)", p.IRacingTemerarioSides,
+                    v => { if (!loading) { p.IRacingTemerarioSides = v; Changed(); } },
+                    "With the car's shift lights, pulse white at a stop and mirror blue and red flashes. The game pit pattern adds magenta. Alerts keep priority.");
+                temerarioSides.Margin = new Thickness(170, 0, 0, 10);
+                groupEditor.Children.Add(temerarioSides);
+            }
 
             groupEditor.Children.Add(Section("Rev bar extras"));
             groupEditor.Children.Add(Theme.Note("The rev bar shows these instead of the shift lights while they last; the shift lights win again near the shift point."));
@@ -1447,6 +1478,9 @@ namespace User.FXProRpmSync
             tryIt.Margin = new Thickness(6, 0, 0, 0);
             row.Children.Add(tryIt);
 
+            if (a.Trigger == AlertTrigger.Abs && model == WheelModel.FxPro)
+                outer.Children.Add(AbsCarEditor(a, Changed));
+
             if (a.Trigger == AlertTrigger.Custom)
             {
                 var del = Small("", () => { p.Alerts.Remove(a); Changed(); BuildAlerts(p); }, "Delete this alert");
@@ -1521,6 +1555,63 @@ namespace User.FXProRpmSync
                 outer.Children.Add(hint);
             }
             return outer;
+        }
+
+        // One independent choice per car in this profile. Editing the layout never starts a wheel preview.
+        internal static FrameworkElement AbsCarEditor(AlertRule rule, Action changed)
+        {
+            var panel = new StackPanel();
+            var box = new Expander { Content = panel, Margin = new Thickness(62, 3, 0, 5), Foreground = Theme.Text2 };
+            void Caption() => box.Header = $"iRacing ABS lights by car   ·   {CarAbsLights.Cars.Count(c => c.Mode(rule) != AbsLightMode.Profile)} of {CarAbsLights.Cars.Length} custom";
+            panel.Children.Add(Theme.Note("Enable the ABS alert above to use these layouts. The signal is global, so both sides light together. " +
+                "Choose Profile to use your usual alert. Buttons and encoders keep their settings.", new Thickness(0, 6, 0, 9)));
+
+            foreach (var car in CarAbsLights.Cars)
+            {
+                var pick = new ComboBox { Width = 196, VerticalAlignment = VerticalAlignment.Center };
+                System.Windows.Automation.AutomationProperties.SetName(pick, car.Name + " ABS lights");
+                pick.Items.Add(new ComboBoxItem { Content = "Profile", Tag = AbsLightMode.Profile });
+                pick.Items.Add(new ComboBoxItem { Content = "Car lights", Tag = AbsLightMode.Car });
+                if (car == CarAbsLights.Amg)
+                    pick.Items.Add(new ComboBoxItem { Content = "Car + profile sides", Tag = AbsLightMode.CarWithAmgSides });
+                pick.SelectedItem = pick.Items.Cast<ComboBoxItem>().First(i => (AbsLightMode)i.Tag == car.Mode(rule));
+                pick.SelectionChanged += (sender, args) =>
+                {
+                    if (!(pick.SelectedItem is ComboBoxItem item) || car.Mode(rule) == (AbsLightMode)item.Tag) return;
+                    car.Select(rule, (AbsLightMode)item.Tag);
+                    Caption();
+                    changed();
+                };
+                var line = new StackPanel { Orientation = Orientation.Horizontal };
+                line.Children.Add(pick);
+                line.Children.Add(AbsDiagram(car));
+                panel.Children.Add(Theme.Field(car.Name, line, 124));
+            }
+            panel.Children.Add(Theme.Note("The diagrams show the car lights only. On the AMG you can also keep the side alert selected above. " +
+                "The pit limiter, other cars and the alert test use your profile.", new Thickness(0, 0, 0, 4)));
+            Caption();
+            return box;
+        }
+
+        private static FrameworkElement AbsDiagram(CarAbsLights car)
+        {
+            var diagram = new Canvas { Width = 192, Height = 34, Margin = new Thickness(16, 0, 0, 0), ToolTip = car.Name + " · car lights" };
+            void Lamp(char code, int x, int y)
+            {
+                var c = CarAbsLights.Colour(code, 90);
+                Brush paint = c.Brightness == 1 ? Theme.Line2 : new SolidColorBrush(Color.FromRgb(c.R, c.G, c.B));
+                var dot = new System.Windows.Shapes.Ellipse { Width = 7, Height = 7, Fill = paint };
+                Canvas.SetLeft(dot, x);
+                Canvas.SetTop(dot, y);
+                diagram.Children.Add(dot);
+            }
+            for (int i = 0; i < 15; i++) Lamp(car.Top?[i] ?? '-', 19 + 10 * i, 3);
+            for (int i = 0; i < 3; i++)
+            {
+                Lamp(car.Side?[i] ?? '-', 2, 4 + 10 * i);
+                Lamp(car.Side?[i] ?? '-', 176, 4 + 10 * i);
+            }
+            return diagram;
         }
 
         private static Button Small(string glyph, Action click, string tip)

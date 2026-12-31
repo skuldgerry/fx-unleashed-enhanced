@@ -23,6 +23,7 @@ static class FeatureTests
         QuickControls();
         LightsPerCar();
         FeedWatchChecks();
+        LapPrediction();
         Alerts();
         UpdaterTests.Run(dir);
         WorkstreamTests.Run();
@@ -35,6 +36,17 @@ static class FeatureTests
         LightStateTests.Run();
         CalibrationTests.Run();
         CarLightsTests.Run();
+        MultiBlinkTests.Run();
+        FixedShiftTests.Run();
+        CarAbsTests.Run();
+        PorscheHeadlightTests.Run();
+        MustangFuelTests.Run();
+        PopupMaskTests.Run();
+        M4ShiftTests.Run();
+        McLarenShiftTests.Run();
+        MustangShiftTests.Run();
+        MirroredFlashTests.Run();
+        HuracanShiftTests.Run();
         RevPhaseTests.Run();
         ScenarioTests.Run(dir);
         PerDashRam();
@@ -51,6 +63,33 @@ static class FeatureTests
     }
 
     /// <summary>Per dash: copied to the screen's RAM or drawn with rectangles (UsbSettings.NoRamDashes).</summary>
+    static void LapPrediction()
+    {
+        const string key = "predictedLapOrBest";
+        var sample = new DashValues();
+        Check("prediction: opt-in binding is known and empty before a time is available",
+            DashValues.KnownKey(key) && !sample.Has(key));
+        sample.Set("bestLapTime", TimeSpan.FromSeconds(80.25));
+        Check("prediction: session best covers a missing tracker without changing the original key",
+            sample.Number(key) == 80.25 && !sample.Has("predictedLap"));
+        sample.Set("predictedLap", 82.75);
+        Check("prediction: valid estimate takes precedence", sample.Number(key) == 82.75);
+        sample.InPitLane = true;
+        Check("prediction: no estimate or fallback in pit lane", !sample.Has(key));
+        sample.InPitLane = false;
+        foreach (var missing in new[] { -1d, 0, 1, double.NaN, double.PositiveInfinity, 9999 })
+        {
+            sample.Set("predictedLap", missing);
+            Check("prediction: invalid value falls back to best (" + missing + ")", sample.Number(key) == 80.25);
+        }
+        sample.Set("predictedLap", 78.9);
+        Check("prediction: tracker recovers immediately", sample.Number(key) == 78.9);
+        sample.Set("bestLapTime", 0);
+        Check("prediction: tracker alone is usable", sample.Number(key) == 78.9);
+        sample.Set("predictedLap", 0);
+        Check("prediction: cleared estimate and cleared best use the dash placeholder", !sample.Has(key));
+    }
+
     static void PerDashRam()
     {
         var u = new UsbSettings { ScreenRamDrive = true };

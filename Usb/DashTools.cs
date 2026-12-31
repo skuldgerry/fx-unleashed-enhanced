@@ -61,7 +61,7 @@ namespace User.FXProRpmSync
                 ["value"] = "text from data: Bind, Format, Scale, Empty, Samples (widest texts, checked), PreviewText, Font, Color, Align, PositiveColor/NegativeColor, Background (optional)",
                 ["bar"] = "gauge fill: Bind, Min, Max (may be below Min), Orientation horizontal|vertical, Reverse, Color (fill), Fill (empty part, optional); vertical only: Bulge (px the band bows sideways in the middle, + right / - left: an arc gauge), PositionStops (the fill's colour by place along the bar, blended)",
                 ["deltabar"] = "segments filling from the centre: Bind, Segments (per side), SegmentX or Pitch, SegmentWidth, Range, PositiveColor (left), NegativeColor (right), SegmentColor",
-                ["popup"] = "box shown for Duration s when a Watch value changes: Watch [{Bind, Label, Color, Format}], Font, ValueFont, Color (text), Radius",
+                ["popup"] = "box shown for Duration s when a Watch value changes: Watch [{Bind, Label, Color, Format, ValueFont (optional)}], Font, ValueFont, Color (text), Radius",
                 ["dim"] = "while Visible holds, the whole screen darker by Opacity % (0-95) with the backlight; nothing redrawn (SimHub's see-through black layer over a dash). No box",
             },
             commonFields = new Dictionary<string, string>

@@ -649,7 +649,8 @@ function drawElement(e) {
       roundRect(x, y, w, h, e.Radius); ctx.fillStyle = parseColor((e.Watch && e.Watch[0] && e.Watch[0].Color) || '#28598B'); ctx.fill();
       const lbl = { X: x, Y: y + 8, W: w, H: fontHeight(e.Font ?? 101), Font: e.Font ?? 101, Align: 'center' };
       drawText(lbl, (e.Watch && e.Watch[0] && e.Watch[0].Label) || 'TC', e.Color || '#000');
-      const val = { X: x, Y: y + h - fontHeight(e.ValueFont ?? 35) - 10, W: w, H: fontHeight(e.ValueFont ?? 35), Font: e.ValueFont ?? 35, Align: 'center' };
+      const readingFont = e.Watch?.[0]?.ValueFont ?? e.ValueFont ?? 35;
+      const val = { X: x, Y: y + h - fontHeight(readingFont) - 10, W: w, H: fontHeight(readingFont), Font: readingFont, Align: 'center' };
       drawText(val, '6', e.Color || '#000');
       break;
     }

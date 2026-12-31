@@ -22,13 +22,23 @@ namespace User.FXProRpmSync
             ("throttle", "Throttle %"), ("brake", "Brake %"), ("clutch", "Clutch %"),
             ("currentLapTime", "Current lap, s"), ("lastLapTime", "Last lap, s"), ("bestLapTime", "Best lap, s"),
             ("delta", "Delta to session best, s (+ = slower)"), ("predictedLap", "Predicted lap from session best, s"),
+            ("predictedLapOrBest", "Predicted lap or session best outside pit lane, s"),
             ("position", "Position"), ("lap", "Current lap number"), ("completedLaps", "Completed laps"),
             ("fuel", "Fuel (SimHub's unit)"), ("fuelPercent", "Fuel %"), ("fuelLastLap", "Fuel used last lap"),
             ("fuelThisLap", "Fuel used this lap"), ("fuelRemainingLaps", "Laps of fuel left"),
             ("virtualEnergy", "Virtual energy % (LMU)"), ("brakeBias", "Brake bias %"),
+            ("headlightFlashOnScreen", "Show the headlight flash on the LCD when it is not routed to side LEDs"),
+            (TemerarioInstruments.Beam, "Temerario GT3 high beam indicator (iRacing, 750 ms)"),
+            (TemerarioInstruments.Wiper, "Temerario GT3 wiper switch or single sweep (iRacing)"),
+            (TemerarioInstruments.GainLoss, "Temerario GT3 session delta (iRacing, s and hundredths)"),
+            (TemerarioInstruments.Predicted, "Temerario GT3 predicted lap from the session best, s (iRacing)"),
+            (TemerarioInstruments.Sign, "Temerario GT3 delta colour (-1 gain, 0 neutral, 1 loss)"),
             ("brakeBiasChanged", "Brake bias adjusted in the last 6 s"),
             ("brakeBiasForward", "Latest adjustment toward the front (1.5 s)"),
             ("brakeBiasRearward", "Latest adjustment toward the rear (1.5 s)"),
+            ("lastAdjustmentBias", "Last control adjusted was brake bias (1.5 s)"),
+            ("lastAdjustmentTc", "Last control adjusted was TC (1.5 s)"),
+            ("lastAdjustmentAbs", "Last control adjusted was ABS (1.5 s)"),
             ("absLevel", "ABS level"), ("tcLevel", "TC level"), ("tcCut", "TC cut / TC2 (ACC, iRacing, LMU)"),
             ("tcSlip", "TC slip (LMU)"), ("engineMap", "Engine map"), ("throttleMap", "Throttle map (not provided yet)"),
             ("pas", "PAS (not provided yet)"), ("sessionTypeName", "Session type"),
@@ -38,6 +48,7 @@ namespace User.FXProRpmSync
             ("pitSpeedLimit", "Pit speed limit in km/h, empty if unknown"),
             ("pitSpeedExcess", "Whole km/h above the displayed pit limit, zero below it, empty if unknown"),
             ("pitSpeeding", "Above the exact pit speed limit, empty if unknown"),
+            ("pitSpeedDelta", "Speed minus pit limit in km/h, unrounded, empty if unknown"),
             ("spotterLeft", "A car on your left"), ("spotterRight", "A car on your right"), ("lapInvalid", "This lap is invalidated"),
             ("page", "The dash's page shown now (0 = the first); \"page:N\" in Visible = only on page N"),
             ("page2", "The page shown now in the dash's second set of pages (PageSets; also page3, page4); \"page2:N\" in Visible = only on its page N"),
@@ -60,6 +71,8 @@ namespace User.FXProRpmSync
         public double LiftCoast;
         /// <summary>SimHub's game and track names (what pit speeds are remembered by).</summary>
         public string Game = "", Track = "";
+        /// <summary>SimHub's current car ID, sampled together with the live lights.</summary>
+        public string CarId = "";
         public double FuelPercent = 100;
         public bool Running;
         /// <summary>The game is in a menu, paused, a replay or spectating (the car isn't being driven). See CarStateTracker.</summary>
@@ -115,6 +128,18 @@ namespace User.FXProRpmSync
                     if (key.Equals("page" + k, StringComparison.OrdinalIgnoreCase)) return (double)PageIn(k - 1);
             }
             if (v.TryGetValue(key, out var o)) return o;
+            if (key.Equals(PorscheHeadlights.OnScreen, StringComparison.OrdinalIgnoreCase)) return true;
+            if (key.Equals("predictedLapOrBest", StringComparison.OrdinalIgnoreCase))
+            {
+                // Optional for dashboards that keep a time visible between tracker updates.
+                // Match the live delta guard and leave the original predictedLap binding alone.
+                if (InPitLane) return null;
+                var prediction = Number("predictedLap");
+                var best = Number("bestLapTime");
+                if (prediction > 0 && (!(best > 0) || Math.Abs(prediction.Value - best.Value) <= best.Value / 2))
+                    return prediction.Value;
+                return best > 0 ? (object)best.Value : null;
+            }
             var alias = Alias(key);
             return alias != null && v.TryGetValue(alias, out o) ? o : null;
         }
@@ -305,6 +330,7 @@ namespace User.FXProRpmSync
                 r.Set("spotterLeft", r.SpotterLeft); r.Set("spotterRight", r.SpotterRight);
             });
             Try(() => { r.Game = data.GameName ?? ""; r.Track = d.TrackId ?? ""; });
+            Try(() => r.CarId = d.CarId ?? "");
             Try(() => { r.IndicatorLeft = d.TurnIndicatorLeft != 0; r.IndicatorRight = d.TurnIndicatorRight != 0; });
             Try(() => r.PitSpeedLimit = PitSpeedFromGame(pm, d));
             r.SetPitReadings(r.PitSpeedLimit);
@@ -354,6 +380,8 @@ namespace User.FXProRpmSync
             var speed = Number("speed");
             if (!speed.HasValue) return;
             Set("pitSpeeding", speed.Value > limit);
+            // Keep the exact alert independent of a dashboard's visual approach band.
+            Set("pitSpeedDelta", speed.Value - limit);
             double Shown(double x) => Math.Round(x, MidpointRounding.AwayFromZero);
             Set("pitSpeedExcess", Math.Max(0, Shown(speed.Value) - Shown(limit)));
         }

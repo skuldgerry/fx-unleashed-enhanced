@@ -153,7 +153,7 @@ static class RateRecoveryTests
         {
             var d = Read(speed, limit);
             return d.Number("pitSpeedLimit") == limit && d.Number("pitSpeedExcess") == excess &&
-                d.Truthy("pitSpeeding") == alert;
+                d.Truthy("pitSpeeding") == alert && d.Number("pitSpeedDelta") == speed - limit;
         }
         Check("pit: exact threshold and fractional violations", Test(58,60,0,false) && Test(60,60,0,false) &&
             Test(60.01,60,0,true) && Test(60.5,60,1,true) && Test(62,60,2,true));
@@ -161,7 +161,9 @@ static class RateRecoveryTests
         double mph = DashValues.ParsePitSpeed("50.00 mph");
         Check("pit: mph conversion, whole displayed gap and exact alert", Test(80.25,mph,0,false) &&
             Test(80.7,mph,1,true) && Test(81,mph,1,true));
-        bool Unknown(DashValues d) => !d.Has("pitSpeeding") && !d.Has("pitSpeedExcess");
+        Check("pit: signed approach band is independent of the exact alert", Test(59.82,60,0,false) &&
+            Test(60.18,60,0,true) && Test(60.22,60,0,true) && Test(79.99,80,0,false));
+        bool Unknown(DashValues d) => !d.Has("pitSpeeding") && !d.Has("pitSpeedExcess") && !d.Has("pitSpeedDelta");
         Check("pit: missing data stays neutral", Unknown(Read(null,60)) && Unknown(Read(double.NaN,60)) &&
             Unknown(Read(60,0)) && Unknown(Read(60,-1)) && Unknown(Read(60,double.NaN)) &&
             Unknown(Read(60,double.PositiveInfinity)) && !Read(60,0).Has("pitSpeedLimit"));
@@ -172,7 +174,7 @@ static class RateRecoveryTests
             var v = lap.Step(1.0 / 60);
             double speed = v.Number("speed") ?? -1;
             matched &= speed >= 0 && v.Number("pitSpeedLimit") == 60 &&
-                v.Truthy("pitSpeeding") == (speed > 60) &&
+                v.Truthy("pitSpeeding") == (speed > 60) && v.Number("pitSpeedDelta") == speed - 60 &&
                 v.Number("pitSpeedExcess") == Math.Max(0, Math.Round(speed, MidpointRounding.AwayFromZero) - 60);
         }
         Check("pit: demo speed and excess agree for 1800 consecutive updates", matched);
@@ -199,6 +201,42 @@ static class RateRecoveryTests
         Check("bias: below 50 and forward", State(6.4, 49.7) == "panel-" && State(6.5, 49.8) == "panel+");
         Check("bias: changing car or losing data resets direction", State(6.6, 58, "B") == "" && State(6.7, null, "B") == "" && State(6.8, 49, "B") == "");
         Check("bias: no stale cue after long pause or clock reset", State(9, 60, "B") == "" && State(.1, 50, "B") == "");
+    }
+
+    private static void TestAdjustmentRibbon()
+    {
+        var controls = new BrakeBiasMotion();
+        string Read(double now, double? bias, double? tc, double? abs, string car = "A", bool menu = false)
+        {
+            var v = new DashValues { Running = true, InMenu = menu };
+            v.Set("brakeBias", bias);
+            v.Set("tcLevel", tc);
+            v.Set("absLevel", abs);
+            controls.Sample(v, now, car);
+            return (v.Truthy("lastAdjustmentBias") == true ? "B" : "")
+                + (v.Truthy("lastAdjustmentTc") == true ? "T" : "")
+                + (v.Truthy("lastAdjustmentAbs") == true ? "A" : "")
+                + (v.Truthy("brakeBiasForward") == true ? "+" : "")
+                + (v.Truthy("brakeBiasRearward") == true ? "-" : "");
+        }
+        Check("ribbon: first values and bias noise", Read(0, 51, 4, 5) == "" && Read(.01, 51.01, 4, 5) == "");
+        Check("ribbon: TC, ABS, bias, reversal", Read(.1, 51, 5, 5) == "T" && Read(.2, 51, 5, 4) == "A"
+            && Read(.3, 51.1, 5, 4) == "B+" && Read(.4, 51, 5, 4) == "B-");
+        Check("ribbon: selector wins without cancelling a separate bias arrow",
+            Read(.5, 51, 4, 4) == "T-" && Read(1.25, 51, 4, 4) == "T-" && Read(1.99, 51, 4, 4) == "T");
+        Check("ribbon: exact expiry and no stale value", Read(2, 51, 4, 4) == "");
+        Check("ribbon: TC off is valid without a bias channel", Read(2.1, null, 0, 4) == "T");
+        Check("ribbon: lost and restored TC signal", Read(2.2, null, null, 4) == "" && Read(2.3, 50, 2, 4) == "");
+        Check("ribbon: ties prefer ABS over TC and bias over both", Read(2.4, 50, 4, 0) == "A"
+            && Read(2.5, 50.1, 3, 2) == "B+");
+        Check("ribbon: car, menu, clock reset and pause", Read(2.6, 55, 6, 6, "B") == ""
+            && Read(2.7, 55, 7, 6, "B") == "T" && Read(2.8, 55, 8, 6, "B", true) == ""
+            && Read(2.9, 55, 1, 0, "B") == "" && Read(0, 54, 2, 2, "B") == ""
+            && Read(1.2, 55, 4, 4, "B") == "");
+        Check("ribbon: ignore invalid levels", Read(1.3, 55, double.NaN, -1, "B") == ""
+            && Read(1.4, 55, 2, 1, "B") == "");
+        controls.Sample(null, 1.5, "B");
+        Check("ribbon: empty snapshot clears history", Read(1.6, 52, 4, 4, "B") == "");
     }
 
     private static void TestCoveredBar()
@@ -263,6 +301,7 @@ static class RateRecoveryTests
         TestBlinkingWarning();
         TestPitReadings();
         TestBrakeBias();
+        TestAdjustmentRibbon();
         TestCoveredBar();
         var props = new DemoProps();
         var values = new DashValues();
@@ -273,6 +312,11 @@ static class RateRecoveryTests
         const string pressure = "DataCorePlugin.GameRawData.Telemetry.FuelPress";
         Check("demo: fuel pressure stays independent of tank volume", Demo(pressure, 1) is double pBar && pBar >= 5.5 && pBar <= 5.9);
         Check("demo: steering assistance is stable across a corner", Equals(Demo(steering, 1), 2) && Equals(Demo(steering, 7), 2));
+        foreach (var key in new[] { "dcHeadlightFlash", "dcToggleWindshieldWipers", "dcTriggerWindshieldWipers" })
+        {
+            string bind = "DataCorePlugin.GameRawData.Telemetry." + key;
+            Check("demo: " + key + " stays off until selected", Equals(Demo(bind, 0), false) && Equals(Demo(bind, 40), false));
+        }
         Check("demo: no false fuel consumption on the out lap", Demo(usage, 0) == null);
         values.Set("fuelLastLap", 2.5);
         Check("demo: consumption after a lap", Equals(Demo(usage, 100), 2.5));

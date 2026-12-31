@@ -235,6 +235,8 @@ namespace User.FXProRpmSync
         internal WheelDetector Detector { get; private set; }
         private long lastUsbPublishTicks, lastAtsrTicks, lastFormulaTicks, lastWheelTeleTicks;
         private string[] lastFormulaBinds;
+        private readonly MustangFuel mustangFuel = new MustangFuel();
+        private bool wantsMustangFuel;
         private long formulaRoundFrom;
         private int formulaCursor;
         private readonly SimProTelemetry wheelTele = new SimProTelemetry();
@@ -398,6 +400,7 @@ namespace User.FXProRpmSync
                 this.AddAction("UsbDashPreviousPage" + set, (a, b) => Usb?.StepPage(k, -1));
             }
             this.AttachDelegate("UsbDashPage", () => Usb?.DashPageName ?? "");
+            this.AttachDelegate(MustangFuel.Property, () => mustangFuel.Reference);
             RegisterQuickControls();
             RegisterFeedProblem();
             Usb = new UsbController(this);
@@ -468,6 +471,8 @@ namespace User.FXProRpmSync
                     dataRateFrom = tk; dataRateCount = 0;
                 }
             }
+            if (wantsMustangFuel && (!data.GameRunning || !Settings.Usb.Enabled || Usb == null))
+                mustangFuel.Clear();
             if (feedOn) WriteFeed(pluginManager, data);
             if (Calibrator != null) try { FeedCalibration(data); } catch (Exception ex) { SimHub.Logging.Current.Debug("[FXProRpmSync] calibration: " + ex.Message); }
             if (Settings.Usb.Enabled && Usb != null && DateTime.UtcNow.Ticks - lastUsbPublishTicks >= TimeSpan.FromMilliseconds(Usb.DashRate > 30 ? 10 : 30).Ticks) // (a 60 fps dash: every data update)
@@ -479,10 +484,17 @@ namespace User.FXProRpmSync
                     var binds = Usb.Props;
                     // (at once when what's read changed: a dash that reads only the pages shown was flipped)
                     bool changed = !ReferenceEquals(binds, lastFormulaBinds);
-                    if (changed) { lastFormulaBinds = binds; formulaCursor = 0; }
+                    if (changed)
+                    {
+                        lastFormulaBinds = binds;
+                        formulaCursor = 0;
+                        wantsMustangFuel = MustangFuel.Requested(binds);
+                        if (!wantsMustangFuel) mustangFuel.Clear();
+                    }
                     if (binds.Length > 0 && (changed || formulaCursor > 0 || DateTime.UtcNow.Ticks - lastFormulaTicks >= TimeSpan.FromMilliseconds(100).Ticks))
                     {
                         if (formulaCursor == 0) { lastFormulaTicks = DateTime.UtcNow.Ticks; formulaRoundFrom = lastFormulaTicks; }
+                        if (wantsMustangFuel && formulaCursor == 0) mustangFuel.Update(data, pluginManager);
                         formulas.SetJavascriptDirectory(Usb.ScriptsFolder);
                         // A dash that reads its pages as shown (PagedBindings: hundreds of scripts) also gets a time
                         // limit here: a round that takes longer goes on at the next update, so SimHub's data thread
@@ -1281,10 +1293,15 @@ namespace User.FXProRpmSync
             lock (sync) { if (gameLimiter != null) gameLimiters[t.CarKey] = gameLimiter; else gameLimiters.Remove(t.CarKey); }
             CurrentGameLights = game;
             CarLedProfile profile = null;
-            // cars this edition measured in the sim keep its own data (and Lovely Car Data's, checked against the sim) before
-            // the game data, which shows only each light's first colour (KnownRevPhases.PreferOwn); the game's limiter lights stay
+            // Some measured layouts need a specific mapping. Use the complete game record for
+            // those stages when available. The game's pit lights have their own mapping.
             bool own = (Settings.UseCarDatabase || unlocked) && KnownRevPhases.PreferOwn(t.CarKey);
-            if (own) { game = null; CurrentGameLights = null; profile = KnownRevPhases.Profile(t.CarKey); }
+            if (own)
+            {
+                profile = KnownRevPhases.Profile(t.CarKey, game?.Car.Rev);
+                game = null;
+                CurrentGameLights = null;
+            }
             if (profile != null) { }
             else if (game?.Car.Rev != null)
                 profile = CarLightsDatabase.ToProfile(game.Car.Rev, game.Car.CarId, out _);
@@ -1306,7 +1323,7 @@ namespace User.FXProRpmSync
                       + (game.ReportedAs != null ? $", as {game.Car.CarId})" : ")")
                     : $"car database, {profile.MatchedBy} ({profile.LedNumber} LEDs" + (layout.Gears != null ? ", per gear)" : ")");
                 // what the car's own bar does past the shift point, for the cars where it was measured (the light data has no place for it)
-                if (unlocked && KnownRevPhases.For(t.CarKey) is List<RevPhase> known)
+                if (unlocked && layout.After == null && KnownRevPhases.For(t.CarKey) is List<RevPhase> known)
                 {
                     layout.After = known;
                     source += ", with its lights past the shift point";

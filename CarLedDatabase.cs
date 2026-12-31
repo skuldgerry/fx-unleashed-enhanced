@@ -22,6 +22,14 @@ namespace User.FXProRpmSync
         /// <summary>Optional (iRacing): the flash exactly as the dash plays it, one cycle: each frame's length in seconds and
         /// its colour per LED (length N+1, index 0 unused; null = dark). Null: the flash is Colors[0], blinking evenly.</summary>
         public List<BlinkFrame> FlashFrames;
+        internal CarRev MultiBlink;
+        // USB: one wheel LED per shift lamp. The limiter mapping is independent.
+        internal bool FixedShiftRow;
+        internal bool PairedShiftRow;
+        internal bool SteadyShiftRow;
+        internal bool ShowRpmInPits;
+        internal RevPhase PostShift;
+        internal double?[] BlinkSlots;
         /// <summary>Optional: the curve to use where no gear is known (the car data says which); null = the most common one.
         /// iRacing's reverse and neutral share a curve far below every forward gear's, so "most common" would pick it.</summary>
         public int[] MainCurve;

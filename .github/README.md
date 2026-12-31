@@ -25,7 +25,7 @@
 All the real work behind this plugin is **[FX Unleashed](https://github.com/fxunleashed/fx-unleashed)** by
 **ziadkadry99** and its contributors: the plugin itself, Unleashed mode and its custom firmware, the dash format and
 designer, the library, the lights engine and everything else. Its website is **[fxunleashed.com](https://fxunleashed.com)**.
-This edition follows each FX Unleashed release. **Enhanced 0.8.11** is based on **FX Unleashed 0.8.1**.
+This edition follows each FX Unleashed release. **Enhanced 0.8.12** is based on **FX Unleashed 0.8.1**.
 The last digit identifies the Enhanced revision.
 
 For setup, the custom firmware, dashes, the library and everything not listed here, the original documentation applies:
@@ -38,8 +38,9 @@ The wheel can check for changes 60 times a second. Enhanced adds optional [per-f
 for expensive readouts. Gear changes, warning visibility and colour thresholds can still respond on the next tick.
 The actual rate depends on SimHub's data, the dash and the wheel.
 
-My dashes for the FX Pro's screen (replicas of iRacing GT3 displays and a default dash based on the Lovely Dashboard)
-and my lights profile, ready to import into the plugin.
+[Download the FX Pro dash pack](https://github.com/skuldgerry/fx-unleashed-dashes/releases/tag/dashes-v1.1.0) for the
+GT default, R8, M4, Z06, Huracán and Temerario. Each file can be imported separately.
+The plugin's GT3 light profiles also work with other dashboards.
 
 ## What's added
 
@@ -132,17 +133,54 @@ under the number, or that line breathing. With neither the number nor the name, 
 The Dashes tab's **Import a file…** (and dropping onto the tab) takes a zip of dashes too, such as the all-dashes pack in
 my dashes' releases: each dash in it is checked like a dash file of its own.
 
-### Measured shift lights
+### iRacing GT3 lights on the FX Pro
 
-FX Unleashed 0.7.6 reads iRacing cars' shift lights from the sim's files, but it keeps only each light's first colour:
-on the BMW M4 GT3 the red and the two white dots never show. For these cars, this edition uses the lights as they are in
-the sim:
+In Unleashed mode, choose the car's own lights in the built-in editor. Saved overrides for a car
+or a whole-wheel pit effect can change what you see. Keep your preset or make a copy to try the
+optional signals. Side alerts such as ABS and TC take priority over the extra effects.
 
-- **BMW M4 GT3**: per gear, five green together, five light blue, all red, then two white dots in the middle;
-- **McLaren 720S GT3**: the lights up to all blue, then red and blue on every other light one step later in every gear.
+| Car | Shift lights | Optional signal |
+| --- | --- | --- |
+| BMW M4 GT3 | Five green, five light blue, red, then two white centre lamps | Right red and magenta pair in PIT |
+| Ferrari 296 GT3 | Six adjacent lamps, then solid and flashing red | White sides in time with the white PIT row |
+| Lamborghini Huracán GT3 EVO | Ten lamps with two gaps, all cyan at the last step | Uses the profile's alerts |
+| Lamborghini Temerario GT3 | Separate blue shift and red limiter flashes per gear | White at rest, blue or red at high rpm, magenta in PIT |
+| McLaren 720S GT3 | Blue followed by red and blue with the gaps preserved | Both sides flash white twice per second in PIT |
+| Mercedes-AMG GT3 | Ten lamps in two banks, six in PIT | ABS on the top row with optional side alerts |
+| Mustang GT3 | Four green pairs and a ten-lamp blue flash | ABS on the top row and lower sides |
+| Porsche 911 GT3 R (992) | Shift pattern stays visible with the limiter on | Blue headlight signal on the upper side pair |
 
-The game's own pit limiter lights are kept. Any car can also get **stages past the shift point** in Car tuning: the whole
-bar in one colour, two colours on every other light, or only the middle lights, steady or blinking.
+Enable the M4, 296 and 720S switches under **Pit limiter**. The Temerario and 911 switches are under
+**While driving**. The car's gear, available telemetry and wheel timing affect the result. A very short
+flash can pass between updates. The upper gears of some cars still need visual confirmation on the FX Pro.
+
+Car tuning also supports extra stages past the shift point. Pick a steady or blinking colour, alternating
+colours or just the centre pair, and choose an offset in rpm or light steps.
+
+### ABS lights by car
+
+On the FX Pro, open the built-in lights editor and expand **ABS active → iRacing ABS lights by car**.
+Choose **Car lights** for each car you want to change. **Profile** keeps the usual alert and is the default.
+
+- The **Mercedes-AMG GT3** uses cyan and magenta on the top row. Choose **Car + profile sides** to keep
+  the preset's side alert as well.
+- The **911 GT3 R (992)** shows magenta and amber on the sides.
+- The **Mustang GT3** uses magenta on the top row and amber at the bottom of both sides.
+- The **720S GT3** uses the bottom green lamp on each side.
+- The **Temerario GT3** uses the top and bottom lamps on both sides in yellow.
+
+The live ABS signal applies to the whole car, so both sides light together. The display can differ from the
+cockpit when only one wheel slips. The setting belongs to the preset. Other cars keep the profile alert.
+
+### 911 headlight flash
+
+On the FX Pro, open the built-in lights editor and turn on **911 GT3 R headlight flash (iRacing)** under
+**While driving**. Each press in the 992 flashes the upper lamp on each side blue four times. The rev
+bar stays available. ABS and traction control take priority. If an alert uses either of those lamps, the
+pair skips that part of the flash sequence. The switch is off by default and is saved per preset.
+
+A compatible dashboard hides its duplicate flash while the built-in lights handle the signal. Older
+dashboards can still show their own flash.
 
 ### A clearer lights editor
 
@@ -164,6 +202,11 @@ import is applied the next time SimHub starts, after a copy of your current sett
 ![About > Backup: export and import settings](../docs/enhanced/backup.png)
 
 ## Install
+
+Enhanced 0.8.12 uses **SimHub 9.11 or newer**. For Unleashed mode on the FX Pro, see the
+[original setup guide](https://fxunleashed.com/start/) for firmware build 9 or newer.
+Export your current settings under **About > Backup** before updating. You can update from the
+About tab or [download the plugin](https://github.com/skuldgerry/fx-unleashed-enhanced/releases/tag/v0.8.12) to install it manually.
 
 1. Close SimHub.
 2. Copy `User.FXProRpmSync.dll` from a release zip of this repository into your SimHub folder (normally

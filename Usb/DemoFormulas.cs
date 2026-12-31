@@ -439,6 +439,11 @@ namespace User.FXProRpmSync
                 // A steering assistance selector is a setting. The generic power estimate
                 // would keep its change popup open and obscure every other adjustment.
                 case "dcpowersteering": return 2;
+                // These are switches. The generic dc* fallback invents a positive selector level,
+                // so their indicators would remain lit even between overlay previews.
+                case "dcheadlightflash":
+                case "dctogglewindshieldwipers":
+                case "dctriggerwindshieldwipers": return false;
                 case "playertirecompound": return 0;
                 case "airtemp": return 24.0 + 0.2 * Wave(n, t, 300);
                 case "tracktemp": return 33.0 + 0.3 * Wave(n, t, 300);

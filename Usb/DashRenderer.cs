@@ -1561,7 +1561,6 @@ namespace User.FXProRpmSync
         {
             current = v;
             if (byIndex == null) { byIndex = new Node[def.Elements.Count]; foreach (var n in dynamic) byIndex[n.Index] = n; foreach (var n in popups) byIndex[n.Index] = n; }
-            foreach (var p in popups) CheckPopup(p, v, now);
 
             // What each dynamic element wants to show now
             HeldBack = 0;
@@ -1604,6 +1603,7 @@ namespace User.FXProRpmSync
             int dim = 0;
             foreach (var n in dims) { Evaluate(n, v); if (n.Visible) dim = Math.Max(dim, Math.Max(0, Math.Min(95, n.E.Opacity))); }
             DimPercent = dim;
+            foreach (var p in popups) CheckPopup(p, v, now);
 
             // Something over (nearly) the whole screen went (an ignition-off or start-up screen): the dash drawn again from
             // a cleared screen, as when it starts (cheaper than putting it back piece by piece: black isn't sent)
@@ -2066,6 +2066,13 @@ namespace User.FXProRpmSync
             if (m.Px == null || m.PxKey != key) { m.Px = ShapePixels(m, m.Colour); m.PxSolid = NativeCapable(m) ? NativeSolid(m) : null; m.PxKey = key; m.PxOpaque = null; m.SolidParts = null; }
         }
 
+        private bool FullyOpaque(Node m)
+        {
+            EnsurePx(m);
+            if (m.PxOpaque == null) m.PxOpaque = m.PxSolid == null ? !m.Px.Contains(Transparent) : m.PxSolid.All(x => x);
+            return m.PxOpaque == true;
+        }
+
         private bool HasPictures(Node n) => pictureVariants.ContainsKey(n.Index) || coveredBy.ContainsKey(n.Index);
 
         /// <summary>With tiles, a shape with pictures (or drawn smoothly in their place) blends its edge over what's under it:
@@ -2090,9 +2097,7 @@ namespace User.FXProRpmSync
             {
                 if (m.Index <= index || m.Kind != "shape" || !m.Visible || Covered(m.R)) continue;
                 if (onScreenOnly && !(m.Shown && m.Sent == m.Key)) continue;
-                EnsurePx(m);
-                if (m.PxOpaque == null) m.PxOpaque = m.PxSolid == null ? !m.Px.Contains(Transparent) : m.PxSolid.All(x => x);
-                if (m.PxOpaque == true) list.Add(Clip(m.R));
+                if (FullyOpaque(m)) list.Add(Clip(m.R));
                 else list.AddRange(m.SolidParts ?? (m.SolidParts = SolidParts(m)));
             }
             return list;
@@ -3006,6 +3011,17 @@ namespace User.FXProRpmSync
                 if (p.Last.TryGetValue(w.Bind, out var last) && last != text && shown == null) { shown = w; shownText = text; }
                 p.Last[w.Bind] = text;
             }
+            // A full-screen mask above a popup owns the display during startup and standby.
+            // Keep tracking values so the first live frame cannot replay a settings change.
+            if (shown != null || p.Until >= 0)
+                foreach (var m in dynamic)
+                {
+                    if (m.Index <= p.Index || !m.Visible || m.Kind != "shape" || !m.R.Contains(p.R)
+                        || Clip(m.R).Width * Clip(m.R).Height < 0.9 * Width * Height) continue;
+                    if (!FullyOpaque(m)) continue;
+                    if (p.Until >= 0) p.Until = now;
+                    return;
+                }
             if (shown == null) return;
             p.Until = now + p.E.Duration;
             PopupEvents++;
@@ -3029,9 +3045,10 @@ namespace User.FXProRpmSync
             }
             SendFills(px, r.Width, new Rectangle(0, 0, r.Width, r.Height), PopupKey, r.X, r.Y);
             int text = Rgb565(p.E.Color ?? "#000000");
-            int lh = FontHeight(p.E.Font), vh = FontHeight(p.E.ValueFont);
+            int font = w.ValueFont.HasValue && FontHeight(w.ValueFont.Value) > 0 ? w.ValueFont.Value : p.E.ValueFont;
+            int lh = FontHeight(p.E.Font), vh = FontHeight(font);
             screen.Cmd(Xstr(new Rectangle(r.X, r.Y + 8, r.Width, lh + 2), p.E.Font, text, 0, 1, 3, w.Label ?? ""));
-            screen.Cmd(Xstr(new Rectangle(r.X, r.Y + 8 + lh + 8, r.Width, Math.Min(vh + 4, r.Height - lh - 16)), p.E.ValueFont, text, 0, 1, 3, value));
+            screen.Cmd(Xstr(new Rectangle(r.X, r.Y + 8 + lh + 8, r.Width, Math.Min(vh + 4, r.Height - lh - 16)), font, text, 0, 1, 3, value));
         }
 
         // ---------- Formatting ----------

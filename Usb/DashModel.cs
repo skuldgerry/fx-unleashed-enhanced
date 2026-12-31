@@ -398,6 +398,9 @@ namespace User.FXProRpmSync
 
     public class PopupWatch
     {
+        /// <summary>Override only this reading, for example when the shared digits have no decimal point.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public int? ValueFont;
         public string Bind;
         public string Label;
         public string Color;

@@ -63,8 +63,46 @@ Every element: `Type`, `Name` (shown in messages and the designer), `X`, `Y`, `W
 | `value` | text from data | `Bind`, `Format`, `Scale`, `Empty`, `Samples`, `PreviewText`, `Font`, `Color`, `Align`, `PositiveColor` / `NegativeColor`, `Background` |
 | `bar` | gauge fill | `Bind`, `Min`, `Max` (may be below `Min`), `Orientation` (horizontal / vertical), `Reverse`, `Color` (fill), `Fill` (empty part, optional). Vertical only: `Bulge` and `PositionStops` (see "Arc gauges") |
 | `deltabar` | segments filling from the centre | `Bind`, `Segments` (per side), `SegmentX` (left edges, 2 x Segments) or `Pitch`, `SegmentWidth`, `Range` (value of a full half), `PositiveColor` (left half, value > 0), `NegativeColor` (right half), `SegmentColor` |
-| `popup` | box shown for `Duration` s when a watched value changes | `Watch` [{`Bind`, `Label`, `Color`, `Format`}], `Font` (label), `ValueFont`, `Color` (text), `Radius` |
+| `popup` | box shown for `Duration` s when a watched value changes | `Watch` [{`Bind`, `Label`, `Color`, `Format`, optional `ValueFont`}], `Font` (label), `ValueFont`, `Color` (text), `Radius` |
 | `dim` | while shown (`Visible`), the whole screen is darker by `Opacity` % (0-95), with the backlight: nothing is redrawn. SimHub dashes darken themselves with a see-through black layer (headlights on); the importer turns that into a `dim` | `Opacity`, `Visible` (no box) |
+
+A watch can set `ValueFont` for its own reading. If it is absent or out of range, the popup uses its shared `ValueFont`.
+
+A visible opaque shape covering at least 90% of the screen and the entire `popup` suppresses it if the
+shape comes later in the element list. This lets a startup or standby mask clear pending popups while the
+dashboard continues tracking the watched values.
+
+Add `headlightFlashOnScreen` to the `Visible` conditions of a 911 GT3 R (992) LCD headlight flash.
+It defaults to true. The FX Pro sets it to false when the built-in iRacing side flash is enabled and
+its live signal is available outside the pit limiter. Keep the existing flash formula as a second condition.
+
+### Temerario GT3 instruments in iRacing
+
+A dashboard can request the following bindings on the Temerario GT3. The plugin reads their raw telemetry
+at the data update rate. Other dashboards do not subscribe to those channels.
+
+- `temerarioHighBeam` is true for 750 ms after the rising edge of a headlight flash.
+- `temerarioWiper` is true while either wiper control is active. Each initial pulse stays visible for at least 750 ms.
+  This indicates a control input. It cannot determine the blade position or whether an automatic mode is engaged.
+- `temerarioGainLoss` formats the session-optimal delta as seconds and hundredths. The session-best delta
+  is the fallback when the optimal reference is invalid. With no valid reference the value is `000:00`.
+- `temerarioDeltaSign` yields -1 for a gain, 0 for neutral and 1 for a loss. Use it with `ColorStops`.
+- `temerarioPredictedLap` adds a valid session-best delta to the best lap in seconds. It falls back to
+  `predictedLapOrBest` between references.
+
+The optional side lights follow the car's shift and pit patterns on the FX Pro. The separate Temerario
+ABS option uses the global ABS signal for both sides. It leaves the centre LED on each side dark.
+
+### Mustang GT3 fuel reference in iRacing
+
+A dashboard can request `FXProRpmSyncPlugin.MustangFuelLitresPerLap` in a SimHub formula. The value is a
+number in litres per lap. Treat zero or an unavailable property as missing and keep a fallback estimate.
+
+While the iRacing Mustang is active, a binding referencing this property opts into a background read of
+`Documents/iRacing/fueldata.ini`. The plugin matches the car and track layout, converts the stored mass using
+the simulator's fuel density and exposes only the resulting average. It keeps the history in memory and
+updates the average when the game reports the time for a complete lap. A pit visit, fuel gain or telemetry
+gap invalidates the current lap sample. The plugin never writes to the simulator's file.
 
 Colours: `"#RRGGBB"`, `"#AARRGGBB"` (alpha blends shapes over what's under them) or colour names.
 

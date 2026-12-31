@@ -105,18 +105,19 @@ static class RevPhaseTests
         var menuFrame = le.Render(lp, inMenu, car, 1.0, false, LightMoment.Of(CarState.Menu));
         Check("pit limiter: in a menu no alert shows, though the game leaves its pit limiter flag on", !yellow(menuFrame[7]) && !yellow(menuFrame[4]));
 
-        // this edition's own data comes before the sim's for the cars it measured (0.7.6's game data showed only each
-        // light's first colour: on the M4 the red and the white dots never came)
+        // Measured layouts still work when no game record is available.
         Check("own data: the measured cars prefer it, the others don't", KnownRevPhases.PreferOwn("IRacing | bmwm4gt3") && KnownRevPhases.PreferOwn("iracing | MCLAREN720SGT3")
               && !KnownRevPhases.PreferOwn("IRacing | ferrari296gt3") && !KnownRevPhases.PreferOwn(null)
               && KnownRevPhases.Profile("IRacing | bmwm4gt3") != null && KnownRevPhases.Profile("IRacing | mclaren720sgt3") == null);
         var m4Own = RpmLayout.FromProfile(KnownRevPhases.Profile("IRacing | bmwm4gt3"), includeGears: true, exactColours: true);
-        m4Own.After = KnownRevPhases.For("IRacing | bmwm4gt3");
-        Check("own data: the M4 in 2nd: green from 5955, light blue from 6335, all red at 6605, two white dots at 6955",
-              at(m4Own, 5900, "2", 0).All(Dark) && at(m4Own, 6000, "2", 0).Count(c => Is(c, 0, 255, 0)) >= 5 && !at(m4Own, 6000, "2", 0).Any(c => Is(c, 0, 0x97, 255))
-              && at(m4Own, 6400, "2", 0).Any(c => Is(c, 0, 0x97, 255)) && at(m4Own, 6610, "2", 0).All(c => Is(c, 255, 0, 0))
-              && at(m4Own, 6950, "2", 0).All(c => Is(c, 255, 0, 0)) && at(m4Own, 6960, "2", 0).Count(c => Is(c, 255, 255, 255)) == 2);
-        Check("own data: and in 5th the red comes at 6550", at(m4Own, 6545, "5", 0).Any(c => !Is(c, 255, 0, 0)) && at(m4Own, 6555, "5", 0).All(c => Is(c, 255, 0, 0)));
+        Check("own data: M4 in 2nd keeps exactly five green and five blue before red",
+              at(m4Own, 5946, "2", 0).All(Dark) && at(m4Own, 5947, "2", 0).Count(c => Is(c, 0, 255, 0)) == 5
+              && at(m4Own, 6346, "2", 0).Count(Dark) == 10 && at(m4Own, 6347, "2", 0).Count(c => Is(c, 0, 0x97, 255)) == 5
+              && at(m4Own, 6746, "2", 0).All(c => !Is(c, 255, 0, 0)) && at(m4Own, 6747, "2", 0).Count(c => Is(c, 255, 0, 0)) == 10);
+        Check("own data: M4 in 2nd shows white only at 7147", at(m4Own, 7146, "2", 0).Count(c => Is(c, 255, 0, 0)) == 10
+              && at(m4Own, 7147, "2", 0).Count(c => Is(c, 255, 255, 255)) == 2);
+        Check("own data: M4 in 5th turns red at 6550", !at(m4Own, 6549, "5", 0).Any(c => Is(c, 255, 0, 0))
+              && at(m4Own, 6550, "5", 0).Count(c => Is(c, 255, 0, 0)) == 10);
         var withKnown = car.Clone(); withKnown.After = known;
         Check("phases: an offset adjustment keeps the car's own stages", new CarOverride { OffsetRpm = 50 }.Apply(withKnown, null).After?.Count == 1);
         Check("phases: so does a pattern for that car", new CarOverride { Kind = OverrideKind.Pattern, Style = new FallbackStyle { Pattern = PatternKind.LeftToRight } }.Apply(withKnown, null).After?.Count == 1);

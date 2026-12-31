@@ -164,6 +164,9 @@ namespace User.FXProRpmSync
     public class AlertRule
     {
         public AlertTrigger Trigger;
+        /// <summary>Optional FX Pro ABS layout. Old profiles keep their original alert everywhere.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Dictionary<string, AbsLightMode> IRacingAbs;
         public bool Enabled = true;
         public string Color = "#FFB000";
         /// <summary>No colour of its own: its lights keep the colour they have (the effect's, or one of their own) and only
@@ -195,7 +198,14 @@ namespace User.FXProRpmSync
         /// </summary>
         public double HoldSeconds;
 
-        public AlertRule Clone() { var c = (AlertRule)MemberwiseClone(); c.Groups = new List<LedGroup>(Groups); c.Buttons = new List<int>(Buttons ?? new List<int>()); return c; }
+        public AlertRule Clone()
+        {
+            var c = (AlertRule)MemberwiseClone();
+            c.Groups = new List<LedGroup>(Groups);
+            c.Buttons = new List<int>(Buttons ?? new List<int>());
+            if (IRacingAbs != null) c.IRacingAbs = new Dictionary<string, AbsLightMode>(IRacingAbs);
+            return c;
+        }
 
         /// <summary>The DashValues key a custom condition is read from ("prop:"/"ncalc:"/"js:" or a dash key); null = none.</summary>
         [JsonIgnore]
@@ -292,6 +302,21 @@ namespace User.FXProRpmSync
         public bool StillWhileDriving = true;
         /// <summary>While driving the side lights stay dark: they're there for alerts (spotter, flags), which still light them.</summary>
         public bool SidesDarkWhileDriving = true;
+        /// <summary>FX Pro, iRacing 911 GT3 R. Mirror the high beam flashes on the top pair of side LEDs.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IRacingPorscheFlash;
+        /// <summary>FX Pro, iRacing M4 GT3. Complete the game's pit lamps on the right and match the yellow warning.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IRacingM4Pit;
+        /// <summary>FX Pro, iRacing Ferrari 296 GT3. Pulse both sides with the white pit row.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IRacing296Pit;
+        /// <summary>Flash the FX Pro side lights with the iRacing McLaren 720S green pit row.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IRacing720SPit;
+        /// <summary>Mirror the iRacing Temerario's stopped, shift and pit lamps on the FX Pro sides.</summary>
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+        public bool IRacingTemerarioSides;
         /// <summary>On the pit limiter, a car's own limiter lights from the game's data come before this preset's (Limiter). Off:
         /// this preset's for every car; lights saved for a car in its own card still win.</summary>
         public bool UseGameLimiter = true;
@@ -307,6 +332,7 @@ namespace User.FXProRpmSync
         /// <summary>SimHub properties / formulas these lights read (custom alerts, the DIFF encoder), for DataUpdate.</summary>
         public IEnumerable<string> Bindings()
         {
+            if (IRacingPorscheFlash) yield return PorscheHeadlights.Flash;
             foreach (var a in Alerts ?? new List<AlertRule>())
                 if (a.Enabled && a.ConditionBind != null) yield return a.ConditionBind;
             if (Groups != null && Groups.TryGetValue(LedGroup.Encoders, out var enc) && enc.Effect == LightEffect.Levels)
@@ -752,6 +778,25 @@ namespace User.FXProRpmSync
     {
         private readonly Random rng = new Random(); // per engine: the wheel and the preview render on different threads
         private readonly double[] sparkle;
+        private readonly PorscheHeadlights headlights = new PorscheHeadlights();
+        private readonly TemerarioSides temerario = new TemerarioSides();
+        private double lastForwardAt = double.NegativeInfinity;
+
+        // The Mustang reports N for up to seven 60 Hz samples during a gear change.
+        // Wait only after seeing a moving forward gear. A genuine neutral at rest,
+        // in the pit lane or on the first frame still gets its two blue lamps.
+        private bool BetweenGears(bool paired, DashValues v, CarState state, double now)
+        {
+            if (!paired || v?.Running != true || state != CarState.Driving || v.InPitLane ||
+                v.SpeedKmh <= 5 || v.GearKey == "R" || now < lastForwardAt)
+            {
+                lastForwardAt = double.NegativeInfinity;
+                return false;
+            }
+            if (v.GearKey == "N") return now - lastForwardAt < 0.15;
+            lastForwardAt = now;
+            return false;
+        }
 
         /// <summary>The wheel this engine renders for.</summary>
         public WheelModel Model { get; }
@@ -845,14 +890,48 @@ namespace User.FXProRpmSync
             // Lights with a colour of their own (buttons, encoders) while in the car: over the group's effect, under the rest
             if (driving && p.OwnColors != null && p.OwnColors.Count > 0) ApplyOwnColors(frame, p, max, now);
 
-            // The pit limiter: this car's own lights, else the preset's
+            bool carRevLimit = driving && carLayout?.GameCycles != null && p.Rev.UseCarData &&
+                Model.Has(LedGroup.Rev) && p.Group(LedGroup.Rev).Effect == LightEffect.Rpm;
+
+            // The 992 keeps the shift row running under its pit display. Honour a saved car override,
+            // a new game pattern, manual mode or an explicit whole-wheel effect before this fallback.
             var limiter = m?.CarLimiter ?? p.Limiter;
-            bool limiterOn = state == CarState.PitLimiter && limiter != null && limiter.Style != LimiterStyle.None;
-            bool[] limiterLeds = limiterOn ? ApplyLimiter(frame, limiter, now, v) : null;
+            bool keepRpm = carRevLimit && carLayout.ShowRpmInPits && p.UseGameLimiter &&
+                m?.CarLimiter == null && limiter?.WholeWheel != true && Model.Leds(LedGroup.Rev).Length == RpmLightsMapper.WheelLeds;
+            bool carPit = keepRpm || (carRevLimit && p.UseGameLimiter && m?.CarLimiter?.FromGame == true);
+            bool limiterOn = state == CarState.PitLimiter && (keepRpm || (limiter != null && limiter.Style != LimiterStyle.None));
+            bool[] limiterLeds = null;
+            if (limiterOn && keepRpm)
+            {
+                limiterLeds = new bool[Count];
+                foreach (int i in Model.Leds(LedGroup.Rev)) limiterLeds[i] = true;
+            }
+            else if (limiterOn) limiterLeds = ApplyLimiter(frame, limiter, now, v);
+
+            // The Mustang keeps the two inner blue lamps on in neutral, even between the white pit pulses.
+            // Only fill those slots on the FX Pro. Custom alerts, manual limiter effects and side LEDs stay independent.
+            bool paired = carRevLimit && carLayout.NeutralPair != null && Model.Leds(LedGroup.Rev).Length == RpmLightsMapper.WheelLeds;
+            if (BetweenGears(paired, v, state, now))
+            {
+                // A downshift blip must not light the default green curve. Keep an
+                // actual shift flash on its own clock until RPM falls below it.
+                if (v.Rpm < carLayout.FlashRpm)
+                    foreach (var led in Model.Leds(LedGroup.Rev)) frame[led] = new LedColor(0, 0, 0, 1);
+            }
+            else if (paired && v?.Running == true && v.GearKey == "N" &&
+                (state == CarState.Driving || (state == CarState.PitLimiter && carPit && limiterOn)) &&
+                !carLayout.ShiftRowActive(v.GearKey, v.Rpm))
+            {
+                var rev = Model.Leds(LedGroup.Rev);
+                var (r, g, b) = Rgb(carLayout.NeutralPair);
+                var bright = (byte)Math.Max(1, Math.Round(max * Math.Max(0, Math.Min(100, p.Group(LedGroup.Rev).Brightness)) / 100.0));
+                frame[rev[rev.Length / 2 - 1]] = frame[rev[rev.Length / 2 + 1]] = new LedColor(r, g, b, bright);
+            }
 
             // The rev bar's extras (pit speed, refuelling, lift and coast, brake bias, launch): over the shift lights while they last
-            if (m?.Extras != null && (state == CarState.Driving || state == CarState.PitLimiter) && Model.Has(LedGroup.Rev))
-                ApplyRevExtras(frame, p, v, m.Extras, state, now, max, reverseRev);
+            if (m?.Extras != null && (state == CarState.Driving || state == CarState.PitLimiter) && Model.Has(LedGroup.Rev)
+                && !(carPit && limiterOn))
+                ApplyRevExtras(frame, p, v, m.Extras, state, now, max, reverseRev, carPit, carRevLimit ? carLayout : null);
 
             // Start-up / shutdown: short, over the theme, under the alerts
             if (state == CarState.Starting && p.Startup != StartupStyle.None) ApplyStartup(frame, p.Startup, m.Progress);
@@ -861,7 +940,12 @@ namespace User.FXProRpmSync
             // Alerts: first active rule wins for a LED. The pit limiter alert gives way to the limiter lights above where they
             // are, and lights the rest of its own (buttons picked for it, say). None in a menu or with no game: a value the
             // game leaves set there (iRacing keeps its pit limiter flag in the menus) isn't the car's moment.
-            if (state != CarState.Menu && state != CarState.Idle) PaintAlerts(frame, p, v, now, limiterLeds, null);
+            bool highBeams = headlights.Lit(p, Model, v, state, now);
+            bool gamePit = Model == WheelModel.FxPro && limiterOn && carPit && !keepRpm &&
+                limiter.Style == LimiterStyle.CarPattern && !limiter.WholeWheel;
+            int sideLight = temerario.Read(p, Model, v, state, carRevLimit, gamePit, frame, now, reverseRev);
+            if (state != CarState.Menu && state != CarState.Idle)
+                PaintAlerts(frame, p, v, now, limiterLeds, null, carRevLimit, state == CarState.Driving, reverseRev, highBeams, gamePit ? limiter : null, sideLight);
             return frame;
         }
 
@@ -870,9 +954,12 @@ namespace User.FXProRpmSync
         /// program's lights).
         /// </summary>
         /// <param name="limiterLeds">The lights the pit limiter drew (null = it isn't on): the pit limiter alert leaves those to it.</param>
-        private bool PaintAlerts(LedColor[] frame, LightProfile p, DashValues v, double now, bool[] limiterLeds, AlertTrigger[] only)
+        private bool PaintAlerts(LedColor[] frame, LightProfile p, DashValues v, double now, bool[] limiterLeds, AlertTrigger[] only,
+                                 bool carRevLimit = false, bool driving = false, bool reverseRev = false, bool highBeams = false, LimiterLook gamePit = null, int sideLight = 0)
         {
             var taken = new bool[Count];
+            string absTop = null;
+            byte absBrightness = (byte)Math.Max(1, Math.Min(90, p.MaxBrightness));
             bool painted = false;
             if (alertSince.Count > 64) alertSince.Clear(); // rules of lights since switched away from
             foreach (var a in p.Alerts)
@@ -894,7 +981,27 @@ namespace User.FXProRpmSync
                 if (!alertSince.TryGetValue(a, out var since) || since > now) alertSince[a] = since = now;
                 double age = now - since;
                 var (r, g, b) = Rgb(a.Color);
-                var leds = a.Groups.SelectMany(Model.AlertLeds).Concat(ButtonLights(a)).Distinct().Where(l => leaveTo == null || !leaveTo[l]).ToArray();
+                // The generic 98.5% warning arrives before some gears even reach their shift point.
+                // Give a measured limiter cycle precedence only on the rev bar, preserving other targets and previews.
+                var rev = carRevLimit && a.Trigger == AlertTrigger.RevLimiter && a != ForcedAlert ? Model.Leds(LedGroup.Rev) : null;
+                CarAbsLights abs = null;
+                var absMode = AbsLightMode.Profile;
+                if (driving && Model == WheelModel.FxPro && a.Trigger == AlertTrigger.Abs && a != ForcedAlert)
+                    abs = CarAbsLights.For(v, a, out absMode);
+                if (abs != null)
+                {
+                    if (abs.Side != null)
+                    {
+                        CarAbsLights.Draw(abs.Side, Model.Leds(LedGroup.SideLeft), frame, taken, absBrightness);
+                        CarAbsLights.Draw(abs.Side, Model.Leds(LedGroup.SideRight), frame, taken, absBrightness);
+                    }
+                    absTop = abs.Top;
+                    painted = true;
+                }
+                // Leave button and encoder targets in the original rule. Only the AMG has spare sides.
+                var groups = abs == null ? a.Groups : a.Groups.Where(g => !abs.Replaces(g, absMode));
+                var leds = groups.SelectMany(Model.AlertLeds).Concat(ButtonLights(a)).Distinct()
+                    .Where(l => (leaveTo == null || !leaveTo[l]) && (rev == null || Array.IndexOf(rev, l) < 0)).ToArray();
                 for (int i = 0; i < leds.Length; i++)
                 {
                     int led = leds[i];
@@ -905,6 +1012,18 @@ namespace User.FXProRpmSync
                     if (a.KeepColour) frame[led] = level <= 0 ? new LedColor(0, 0, 0, 1) : Scaled(frame[led], level); // the light's own colour, in the alert's rhythm
                     else frame[led] = level <= 0 ? new LedColor(0, 0, 0, 1) : new LedColor((byte)(r * level), (byte)(g * level), (byte)(b * level), 90);
                 }
+            }
+            // Flags and explicit rev-bar alerts retain their LEDs even below the ABS rule in the list.
+            if (absTop != null)
+                CarAbsLights.Draw(absTop, Model.Leds(LedGroup.Rev), frame, taken, absBrightness, reverseRev);
+            if (sideLight != 0) TemerarioSides.Paint(sideLight, frame, taken, absBrightness);
+            if (highBeams) PorscheHeadlights.Paint(frame, taken, absBrightness);
+            if (gamePit != null)
+            {
+                if (p.IRacingM4Pit && M4PitLights.InCar(v))
+                    M4PitLights.Paint(frame, taken, absBrightness, v.AbsActive || v.TcActive);
+                if (p.IRacing296Pit) Ferrari296PitLights.Paint(v, gamePit, frame, taken, absBrightness);
+                if (p.IRacing720SPit) McLarenPitLights.Paint(v, frame, taken, absBrightness, now);
             }
             return painted;
         }
@@ -934,7 +1053,7 @@ namespace User.FXProRpmSync
         /// start, lift and coast (LMU), the fuel level while refuelling, a brake bias change. All but the first two give way
         /// to the shift lights near the shift point. True if one was drawn.
         /// </summary>
-        private bool ApplyRevExtras(LedColor[] frame, LightProfile p, DashValues v, RevExtrasInput x, CarState state, double now, byte max, bool reverseRev)
+        private bool ApplyRevExtras(LedColor[] frame, LightProfile p, DashValues v, RevExtrasInput x, CarState state, double now, byte max, bool reverseRev, bool carPit, RpmLayout activeRow)
         {
             var o = p.Extras;
             if (o == null || v == null || !v.Running) return false;
@@ -946,7 +1065,8 @@ namespace User.FXProRpmSync
             bool nearShift = shift > 0 && v.Rpm >= shift * 0.92;
             LedColor[] bar = null;
 
-            if (o.PitSpeed && x.PitSpeedKmh > 0 && v.InPitLane && v.SpeedKmh > 5)
+            // On a matched multi-stage bar the game's limiter switch selects the entire pit pattern.
+            if (!carPit && o.PitSpeed && x.PitSpeedKmh > 0 && v.InPitLane && v.SpeedKmh > 5)
                 bar = RevBars.PitSpeed(n, v.SpeedKmh, x.PitSpeedKmh, bright);
             else if (o.Launch && state == CarState.Driving && v.GearKey == "1" && v.SpeedKmh < 30 && !v.InPitLane && x.Launch != null)
             {
@@ -958,7 +1078,7 @@ namespace User.FXProRpmSync
                 bar = RevBars.MirroredFill(n, v.LiftCoast / 100, RevBars.Magenta, bright);
             else if (!nearShift && o.Refuel && x.Refuelling && v.SpeedKmh < 5)
                 bar = RevBars.Fill(n, v.FuelPercent / 100, RevBars.Cyan, bright);
-            else if (!nearShift && o.BrakeBias && x.BiasShown)
+            else if (!nearShift && o.BrakeBias && x.BiasShown && activeRow?.ShiftRowActive(v.GearKey, v.Rpm) != true)
                 bar = RevBars.Pointer(n, RevBars.Position(x.BiasOffset, 0, 4), RevBars.Amber, bright);
 
             if (bar == null) return false;
@@ -1506,10 +1626,11 @@ namespace User.FXProRpmSync
                     }
                     return;
                 }
-                if (layout.FlashRpm > 0 && rpm >= layout.FlashRpm && layout.FlashFrames != null && layout.FlashFrames.Count > 1)
+                var frames = layout.FramesAt(rpm);
+                if (frames != null && (frames.Count > 1 || (frames.Count == 1 && layout.GameCycles != null)))
                 {
-                    // the car's own blink, frame by frame, on the game's clock (in step with the dash in the sim)
-                    var colours = FrameAt(layout.FlashFrames, BlinkClock(v, now));
+                    // A fixed shift colour can precede the timed frames on the game's clock.
+                    var colours = frames.Count == 1 ? frames[0].Colors : FrameAt(frames, BlinkClock(v, now));
                     for (int i = 0; i < leds.Length; i++)
                     {
                         var c = colours[RevSource(i, leds.Length, colours.Length)];

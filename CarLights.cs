@@ -34,6 +34,8 @@ namespace User.FXProRpmSync
         /// <summary>The blink as the dash plays it: positions of the row's lights and one cycle of frames over them.</summary>
         public List<double> BlinkPos;
         public List<BlinkFrame> BlinkFrames;
+        // Later cycles in the same row, in rpm order. The first cycle also drives single-flash layouts.
+        internal List<(int Rpm, List<BlinkFrame> Frames)> LaterBlinks;
     }
 
     /// <summary>One frame of a blink: how long it shows (seconds) and the colour of each light (null = dark).</summary>
@@ -345,8 +347,41 @@ namespace User.FXProRpmSync
                 if (rev.BlinkPos == null || rev.BlinkFrames == null || rev.BlinkFrames.Any(f => f.Colours.Length != rev.BlinkPos.Count))
                     { rev.BlinkPos = null; rev.BlinkFrames = null; }
                 if (rev.BlinkRpm <= 0 || rev.BlinkPeriodMs <= 0) { rev.BlinkRpm = 0; rev.BlinkPeriodMs = 0; rev.BlinkColour = null; rev.BlinkFrames = null; }
+                if (rev.BlinkFrames != null && r["blink"] is JArray cycles)
+                    rev.LaterBlinks = LaterBlinks(cycles, rev);
             }
             return rev;
+        }
+
+        // A partial sequence would leave the shift colour showing through the limiter. In that case
+        // keep the existing single-flash interpretation of the record, including its final threshold.
+        private static List<(int, List<BlinkFrame>)> LaterBlinks(JArray cycles, CarRev rev)
+        {
+            var later = new List<(int, List<BlinkFrame>)>();
+            int previous = rev.BlinkRpm;
+            foreach (var token in cycles.Skip(1))
+            {
+                if (!(token is JObject cycle) || !(cycle["pos"] is JArray pos) || pos.Count != rev.BlinkPos.Count ||
+                    !(cycle["frames"] is JArray frames) || !Number(cycle["rpm"], out double rpm) ||
+                    rpm > NeverRpm || Math.Round(rpm) <= previous) return null;
+                for (int i = 0; i < pos.Count; ++i)
+                    if (!Number(pos[i], out double p) || Math.Abs(p - rev.BlinkPos[i]) > 1e-3) return null;
+                foreach (var f in frames)
+                    if (!(f is JObject frame) || !Number(frame["s"], out double s) || s <= 0 ||
+                        !(frame["leds"] is JArray leds) || leds.Count != pos.Count ||
+                        leds.Any(x => x.Type != JTokenType.Null && x.Type != JTokenType.String)) return null;
+                var parsed = BlinkFrame.Parse(frames);
+                if (parsed == null) return null;
+                previous = (int)Math.Round(rpm);
+                later.Add((previous, parsed));
+            }
+            return later;
+
+            bool Number(JToken t, out double value)
+            {
+                value = t?.Type == JTokenType.Integer || t?.Type == JTokenType.Float ? (double)t : double.NaN;
+                return !double.IsNaN(value) && !double.IsInfinity(value);
+            }
         }
 
         private static string Sha256(byte[] data)
@@ -403,16 +438,169 @@ namespace User.FXProRpmSync
                     Colours = new string[] { null }.Concat(at.Select(k => k < 0 ? null : f.Colours[k])).ToArray(),
                 }).ToList();
             }
+            // The 296 uses six central lamps, a steady red step and then a separate timed blink.
+            // Only use this layout when the complete car and every gear match that sequence.
+            bool fixedRow = string.Equals(name, "ferrari296gt3", StringComparison.OrdinalIgnoreCase) &&
+                n == 6 && slots.All(s => s.HasValue) && all.All(HasSteadyShift);
+            bool paired = string.Equals(name, "fordmustanggt3", StringComparison.OrdinalIgnoreCase) &&
+                n == 10 && slots.All(s => s.HasValue) && rev.Gears?.Count == 6 &&
+                Enumerable.Range(1, 6).All(g => rev.Gears.ContainsKey(g.ToString(System.Globalization.CultureInfo.InvariantCulture))) &&
+                all.All(HasPairedShift);
+            // The AMG has a gap after each outer pair. The 992 has sixteen real
+            // lamps, so retain its usual projection onto the wheel's shorter row.
+            bool amg = string.Equals(name, "mercedesamgevogt3", StringComparison.OrdinalIgnoreCase) &&
+                n == 12 && slots[2] == null && slots[9] == null && HasMirroredFlash(rev, 10);
+            bool porsche = string.Equals(name, "porsche992rgt3", StringComparison.OrdinalIgnoreCase) &&
+                n == 16 && slots.All(s => s.HasValue) && HasMirroredFlash(rev, 16);
+            bool steady = string.Equals(name, "lamborghinievogt3", StringComparison.OrdinalIgnoreCase) &&
+                n == 12 && slots[2] == null && slots[9] == null && HasSteadySequence(rev);
+            fixedRow |= paired || amg;
+            bool multiple = string.Equals(name, "lamborghinitemerariogt3", StringComparison.OrdinalIgnoreCase) &&
+                all.All(r => r.LaterBlinks?.Count > 0);
+            // Eight sequential shift lamps, plus one position per side bank on the top row only.
+            // These outer positions first light at the flash and share the row with the pit pattern.
+            if (multiple && n == 12 && slots[1] == null && slots[10] == null &&
+                rev.Gears != null && Enumerable.Range(1, 6).All(g => rev.Gears.ContainsKey(g.ToString(System.Globalization.CultureInfo.InvariantCulture))) &&
+                all.All(HasSequentialFlash)) fixedRow = true;
+            bool gameCycles = fixedRow || multiple || porsche;
             return new CarLedProfile
             {
                 CarName = name, LedNumber = n, Colors = colours,
                 GearRpm = gearRpm,
                 MainCurve = rev.Gears != null && rev.Gears.Count > 0 ? main : null,
                 FlashFrames = frames,
+                MultiBlink = gameCycles ? rev : null,
+                FixedShiftRow = fixedRow || steady,
+                SteadyShiftRow = steady,
+                PairedShiftRow = paired,
+                ShowRpmInPits = porsche,
+                BlinkSlots = gameCycles ? slots.ToArray() : null,
                 RedlineBlinkIntervalMs = blinkMs,
                 OffRpm = offAt.Any(v => v > 0) ? offAt : null,
                 MatchedBy = "the game's own dash",
             };
+        }
+
+        // Use the car's own shift cycle only for complete mirrored rows. Keep
+        // the ordinary mapper and the user's limiter warning on partial data.
+        private static bool HasSequentialFlash(CarRev r)
+        {
+            if (r.Lights.Count != 10 || r.BlinkPos?.Count != 10 || r.BlinkFrames?.Count != 2 ||
+                r.ColourGuessed || r.LaterBlinks?.Count != 1 || r.Low <= 0 ||
+                r.High >= NeverRpm || r.BlinkRpm <= r.Low || r.BlinkRpm >= r.High ||
+                r.LaterBlinks[0].Rpm != r.High || RpmLayout.ExactColour(r.BlinkColour) == null) return false;
+            var row = r.Lights.OrderBy(l => l.Pos).ToArray();
+            int last = 0;
+            for (int i = 0; i < row.Length; ++i)
+            {
+                var stages = row[i].Stages;
+                bool edge = i == 0 || i == row.Length - 1;
+                if (r.BlinkPos.Count(p => Math.Abs(p - row[i].Pos) <= 1e-3) != 1 ||
+                    stages.Count != (edge ? 2 : 3) || stages.Last().Rpm != r.High ||
+                    stages[stages.Count - 2].Rpm != r.BlinkRpm ||
+                    !string.Equals(stages[stages.Count - 2].Colour, r.BlinkColour, StringComparison.OrdinalIgnoreCase) ||
+                    stages.Any(t => RpmLayout.ExactColour(t.Colour) == null)) return false;
+                if (edge) continue;
+                if (stages[0].Rpm <= last || stages[0].Rpm >= r.BlinkRpm) return false;
+                last = stages[0].Rpm;
+            }
+            return row[1].Stages[0].Rpm == r.Low;
+        }
+
+        private static bool HasMirroredFlash(CarRev rev, int count)
+        {
+            if (rev.Gears == null || !Enumerable.Range(1, 6).All(g =>
+                rev.Gears.ContainsKey(g.ToString(System.Globalization.CultureInfo.InvariantCulture)))) return false;
+            var positions = rev.Lights.Select(l => l.Pos).OrderBy(p => p).ToArray();
+            foreach (var r in new[] { rev }.Concat(rev.Gears.Values))
+            {
+                if (r.Lights.Count != count || r.BlinkPos?.Count != count || r.BlinkFrames == null ||
+                    r.LaterBlinks?.Count != 0 || r.ColourGuessed || r.Low <= 0 || r.High <= r.Low ||
+                    r.High >= NeverRpm || r.BlinkRpm != r.High || RpmLayout.ExactColour(r.BlinkColour) == null)
+                    return false;
+                bool Lit(string c) => string.Equals(c, r.BlinkColour, StringComparison.OrdinalIgnoreCase);
+                var row = r.Lights.OrderBy(l => l.Pos).ToArray();
+                for (int i = 0; i < count; ++i)
+                {
+                    var stages = row[i].Stages;
+                    if (Math.Abs(positions[i] - row[i].Pos) > 1e-3 ||
+                        r.BlinkPos.Count(p => Math.Abs(p - row[i].Pos) <= 1e-3) != 1 ||
+                        !stages.SequenceEqual(row[count - i - 1].Stages) ||
+                        stages.Count < 1 || stages.Count > 2 || stages[0].Rpm < r.Low || stages[0].Rpm > r.High ||
+                        RpmLayout.ExactColour(stages[0].Colour) == null || !Lit(stages.Last().Colour) ||
+                        (stages.Count == 2 && (stages[0].Rpm >= r.High || stages[1].Rpm != r.High))) return false;
+                }
+                if (!row.Any(l => l.Stages.Count == 2) ||
+                    !r.BlinkFrames.All(f => f.Seconds > 0 && !double.IsInfinity(f.Seconds) &&
+                        f.Colours.Length == count && (f.Colours.All(Lit) || f.Colours.All(c => c == null))) ||
+                    !r.BlinkFrames.Any(f => f.Colours.All(Lit)) || !r.BlinkFrames.Any(f => f.Colours.All(c => c == null)))
+                    return false;
+            }
+            return true;
+        }
+
+        // Nine successive lamps, then all ten in one steady colour. Require the complete
+        // sequence and no timed or per-gear data before giving it the shift row.
+        private static bool HasSteadySequence(CarRev r)
+        {
+            if (r.Lights.Count != 10 || r.Steps != 10 || r.ColourGuessed || r.Gears?.Count > 0 ||
+                r.BlinkRpm != 0 || r.BlinkFrames != null || r.LaterBlinks?.Count > 0 ||
+                r.Low <= 0 || r.High <= r.Low || r.High >= NeverRpm) return false;
+            var row = r.Lights.OrderBy(l => l.Pos).ToArray();
+            if (row[9].Stages.Count != 1 || row[0].Stages.Count != 2 || row[0].Stages[0].Rpm != r.Low) return false;
+            var last = row[9].Stages[0];
+            if (last.Rpm != r.High || RpmLayout.ExactColour(last.Colour) == null) return false;
+            int previous = 0;
+            for (int i = 0; i < 9; i++)
+            {
+                var stages = row[i].Stages;
+                if (stages.Count != 2 || stages[0].Rpm <= previous || stages[0].Rpm >= r.High ||
+                    stages[1].Rpm != r.High || RpmLayout.ExactColour(stages[0].Colour) == null ||
+                    string.Equals(stages[0].Colour, last.Colour, StringComparison.OrdinalIgnoreCase) ||
+                    !string.Equals(stages[1].Colour, last.Colour, StringComparison.OrdinalIgnoreCase)) return false;
+                previous = stages[0].Rpm;
+            }
+            return true;
+        }
+
+        // Ten symmetric lamps, four pairs building inwards, then a timed flash of the whole row.
+        // Leave incomplete or changed records on the normal mapper, including a partial gear table.
+        private static bool HasPairedShift(CarRev r)
+        {
+            if (r.Lights.Count != 10 || r.BlinkPos?.Count != 10 || r.BlinkFrames?.Count != 2 ||
+                r.ColourGuessed || r.LaterBlinks?.Count != 0 || r.Low <= 0 || r.High >= NeverRpm ||
+                r.BlinkRpm != r.High || RpmLayout.ExactColour(r.BlinkColour) == null) return false;
+            bool Flash(string c) => string.Equals(c, r.BlinkColour, StringComparison.OrdinalIgnoreCase);
+            var row = r.Lights.OrderBy(l => l.Pos).ToArray();
+            int last = 0;
+            for (int i = 0; i < 5; ++i)
+            {
+                var a = row[i].Stages;
+                var b = row[9 - i].Stages;
+                if (a.Count != (i == 4 ? 1 : 2) || !a.SequenceEqual(b) || a[0].Rpm <= last ||
+                    a.Last().Rpm != r.High || !Flash(a.Last().Colour) ||
+                    (i < 4 && (a[0].Rpm >= r.High || Flash(a[0].Colour) || RpmLayout.ExactColour(a[0].Colour) == null))) return false;
+                last = a[0].Rpm;
+            }
+            return row[0].Stages[0].Rpm == r.Low &&
+                row.All(l => r.BlinkPos.Count(p => Math.Abs(p - l.Pos) <= 1e-3) == 1) &&
+                r.BlinkFrames.All(f => f.Seconds > 0 && !double.IsInfinity(f.Seconds) && f.Colours.Length == 10) &&
+                r.BlinkFrames.Any(f => f.Colours.All(Flash)) && r.BlinkFrames.Any(f => f.Colours.All(c => c == null));
+        }
+
+        private static bool HasSteadyShift(CarRev r)
+        {
+            if (r.LaterBlinks?.Count != 0 || r.Lights.Count != 6 || r.BlinkPos.Count != 6 ||
+                r.High <= 0 || r.BlinkRpm <= r.High || r.BlinkRpm >= NeverRpm ||
+                !string.Equals(r.BlinkColour, "#FF0000", StringComparison.OrdinalIgnoreCase)) return false;
+            bool Red(string c) => string.Equals(c, r.BlinkColour, StringComparison.OrdinalIgnoreCase);
+            return r.Lights.All(l => r.BlinkPos.Any(p => Math.Abs(p - l.Pos) <= 1e-3) &&
+                       l.Stages[0].Rpm > 0 && l.Stages[0].Rpm < r.High && Red(l.Stages.Last().Colour) &&
+                       (l.Stages.Count == 1 || (l.Stages.Count == 2 && l.Stages[1].Rpm == r.High))) &&
+                   r.Lights.Any(l => l.Stages.Count == 2) &&
+                   r.BlinkFrames.All(f => f.Seconds > 0 && !double.IsInfinity(f.Seconds) &&
+                       (f.Colours.All(Red) || f.Colours.All(c => c == null))) &&
+                   r.BlinkFrames.Any(f => f.Colours.All(c => c == null));
         }
 
         /// <summary>An rpm no engine reaches: a light that a gear never lights.</summary>
@@ -505,7 +693,14 @@ namespace User.FXProRpmSync
             {
                 var profile = ToProfile(car.Rev, car.CarId, out var slots);
                 tol = Tolerance(slots.Where(s => s != null).Select(s => s.Value).ToList());
-                if (slots.Count <= w && (lim.Frames != null || lim.BySpeed != null))
+                // The Temerario keeps its outer lamps for pit speed. The 296 flashes the whole
+                // top row in the pits even though only its centre six lamps indicate shifts.
+                if (profile.PairedShiftRow || (profile.FixedShiftRow && slots.Any(s => s == null)))
+                {
+                    var map = RpmLayout.CentredRow(slots.Count, profile.PairedShiftRow);
+                    for (int j = 0; j < w; ++j) spots[j] = map[j] > 0 ? slots[map[j] - 1] : null;
+                }
+                else if (profile.MultiBlink == null && slots.Count <= w && (lim.Frames != null || lim.BySpeed != null))
                 {
                     // an animated pattern: one wheel LED per light of the car's row, the row centred on the wheel, so it shows as many lights
                     // as the car's (the AMG GT3's six swapping lights stay six, not stretched to seven with a pair doubled); a steady

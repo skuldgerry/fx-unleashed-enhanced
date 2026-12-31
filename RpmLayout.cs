@@ -27,6 +27,30 @@ namespace User.FXProRpmSync
         /// <summary>Optional (iRacing): the flash as the car's dash plays it, one cycle of frames, each the colour of every
         /// rev LED ("#RRGGBB", null = dark). USB mode plays it on the game's clock; SimPro can't (it keeps FlashColor).</summary>
         public List<(double Seconds, string[] Colors)> FlashFrames;
+        // Built once per car. Relative thresholds follow offsets and per-gear calibration.
+        internal RevCycle[] GameCycles;
+        internal string NeutralPair;
+        internal bool ShowRpmInPits;
+
+        // A brake-bias pointer must give the first lamp back as soon as the car calls for it,
+        // even in a gear where the sequence starts below the generic near-redline guard.
+        internal bool ShiftRowActive(string gear, double rpm)
+        {
+            if (GameCycles == null) return false;
+            var steps = gear != null && Gears != null && Gears.TryGetValue(gear, out var g) ? g.Rpm : Rpm;
+            foreach (int start in steps)
+                if (start > 0 && rpm >= start) return true;
+            return false;
+        }
+
+        internal List<(double Seconds, string[] Colors)> FramesAt(double rpm)
+        {
+            if (FlashRpm <= 0 || rpm < FlashRpm) return null;
+            if (GameCycles != null)
+                for (int i = GameCycles.Length - 1; i >= 0; --i)
+                    if (rpm >= FlashRpm + GameCycles[i].AboveShift) return GameCycles[i].Frames;
+            return FlashFrames;
+        }
 
         /// <summary>Optional per-gear LED/flash RPMs ("R","N","1"..) for wheels with SimPro's Advanced mode.</summary>
         public Dictionary<string, GearCurve> Gears;
@@ -111,13 +135,24 @@ namespace User.FXProRpmSync
         /// <summary>One gear's curve as a plain layout (for wheels that can't do per-gear curves themselves).</summary>
         public RpmLayout ForGear(string gear)
         {
-            var c = Clone();
+            // Only the selected curve is used. Avoid cloning every other gear on every USB tick.
+            var c = (RpmLayout)MemberwiseClone();
             c.Gears = null;
+            c.Colors = (string[])Colors.Clone();
+            c.OffRpm = (int[])OffRpm?.Clone();
+            c.After = After?.Select(p => p?.Clone()).ToList();
             if (Gears != null && Gears.TryGetValue(gear, out var g))
             {
                 c.Rpm = (int[])g.Rpm.Clone();
                 c.FlashRpm = g.FlashRpm;
+                if (c.After != null)
+                    foreach (var phase in c.After)
+                        if (phase?.GearOffsets != null && phase.GearOffsets.TryGetValue(gear, out var delta))
+                            phase.AboveShiftRpm = delta;
+                c.GameCycles = g.GameCycles ?? GameCycles;
+                if (c.GameCycles != null) c.FlashFrames = c.GameCycles[0].Frames;
             }
+            else c.Rpm = (int[])Rpm.Clone();
             return c;
         }
 
@@ -149,12 +184,13 @@ namespace User.FXProRpmSync
                 .GroupBy(v => string.Join(",", v)).OrderByDescending(g => g.Count()).First().First();
 
             string Colour(string c) => exactColours ? ExactColour(c) : RpmLightsMapper.ToSimProColor(c);
-            var map = SourceMap(car, defaultCurve);
+            var map = exactColours && car.FixedShiftRow ? CentredRow(car.LedNumber, car.PairedShiftRow) : SourceMap(car, defaultCurve);
             var layout = new RpmLayout();
             var redColor = Colour(car.Colors[0]);
             for (int j = 0; j < RpmLightsMapper.WheelLeds; j++)
             {
                 int src = map[j];
+                if (src == 0) continue; // Outside a fixed-size shift row.
                 var color = Colour(car.Colors[src]);
                 bool off = color == null || defaultCurve[src] <= 0;
                 layout.Rpm[j] = off ? 0 : defaultCurve[src];
@@ -173,9 +209,10 @@ namespace User.FXProRpmSync
                 ? Math.Max(1, (int)Math.Round(car.RedlineBlinkIntervalMs / RpmLightsMapper.BlinkMsPerUnit)) : 0;
             if (car.FlashFrames != null && layout.FlashRpm > 0)
                 layout.FlashFrames = car.FlashFrames.Select(f => (f.Seconds, Enumerable.Range(0, RpmLightsMapper.WheelLeds)
-                    .Select(j => map[j] < f.Colours.Length && f.Colours[map[j]] != null ? Colour(f.Colours[map[j]]) : null).ToArray())).ToList();
+                    .Select(j => map[j] > 0 && map[j] < f.Colours.Length && f.Colours[map[j]] != null ? Colour(f.Colours[map[j]]) : null).ToArray())).ToList();
 
-            if (includeGears && car.GearRpm.Values.Any(v => !v.SequenceEqual(defaultCurve)))
+            if (includeGears && (car.GearRpm.Values.Any(v => !v.SequenceEqual(defaultCurve)) ||
+                (exactColours && car.MultiBlink?.Gears?.Count > 0)))
             {
                 layout.Gears = new Dictionary<string, GearCurve>();
                 foreach (var gear in RpmLightsMapper.SimProGears)
@@ -190,7 +227,63 @@ namespace User.FXProRpmSync
                     layout.Gears[gear] = gc;
                 }
             }
+            if (exactColours && car.MultiBlink != null) layout.SetGameCycles(car, map);
+            if (exactColours && car.FixedShiftRow && (car.SteadyShiftRow || car.PostShift != null))
+            {
+                // Only real lamp positions take the shift colour. The stage editor
+                // can still replace or disable what comes next.
+                var solid = layout.Rpm.Select(rpm => rpm > 0 ? layout.FlashColor : null).ToArray();
+                layout.FlashFrames = new List<(double, string[])> { (1.0, solid) };
+                layout.GameCycles = new[] { new RevCycle { AboveShift = 0, Frames = layout.FlashFrames } };
+                if (car.PostShift != null)
+                {
+                    var stage = car.PostShift.Clone();
+                    if (stage.AlternateSlots != null)
+                        stage.AlternateSlots = new string(map.Select(src => src == 0 ? '.' : stage.AlternateSlots[src - 1]).ToArray());
+                    layout.After = new List<RevPhase> { stage };
+                }
+            }
             return layout;
+        }
+
+        // Zero marks the unused ends. All actual lamp indices are one-based.
+        internal static int[] CentredRow(int n, bool paired)
+        {
+            var map = new int[RpmLightsMapper.WheelLeds];
+            int offset = (map.Length - n) / 2;
+            // An even number of mirrored lamps on an odd bar leaves the single centre LED dark.
+            for (int i = 0; i < n; ++i) map[offset + i + (paired && i >= n / 2 ? 1 : 0)] = i + 1;
+            return map;
+        }
+
+        private void SetGameCycles(CarLedProfile car, int[] map)
+        {
+            var rev = car.MultiBlink;
+            var main = RevCycle.Map(rev, car.BlinkSlots, map, car.FixedShiftRow);
+            if (main == null) return;
+            var gears = new Dictionary<string, RevCycle[]>();
+            if (Gears != null)
+                foreach (var key in Gears.Keys)
+                {
+                    if (rev.Gears == null || !rev.Gears.TryGetValue(key, out var g)) continue;
+                    var cycles = RevCycle.Map(g, car.BlinkSlots, map, car.FixedShiftRow);
+                    if (cycles == null) return;
+                    gears[key] = cycles;
+                }
+            GameCycles = main;
+            ShowRpmInPits = car.ShowRpmInPits;
+            FlashRpm = RevCycle.Start(rev, car.FixedShiftRow);
+            FlashFrames = main[0].Frames;
+            FlashColor = rev.BlinkColour ?? FlashColor;
+            if (car.PairedShiftRow) NeutralPair = FlashColor;
+            if (Gears == null) return;
+            foreach (var pair in Gears)
+            {
+                bool found = gears.TryGetValue(pair.Key, out var cycles);
+                pair.Value.GameCycles = found ? cycles : main;
+                var row = found ? rev.Gears[pair.Key] : rev;
+                pair.Value.FlashRpm = RevCycle.Start(row, car.FixedShiftRow);
+            }
         }
 
         /// <summary>
@@ -338,6 +431,10 @@ namespace User.FXProRpmSync
     {
         /// <summary>Rpm above the shift point (the flash, or the last light) where it starts; 0 = at the shift point, in place of the flash.</summary>
         public int AboveShiftRpm;
+        // Internal, read-only after construction. Driver-defined stages use their own single offset.
+        internal IReadOnlyDictionary<string, int> GearOffsets;
+        // Measured layouts only. '1' and '2' select the two colours, '.' is a physical gap.
+        internal string AlternateSlots;
         /// <summary>
         /// Added to AboveShiftRpm: so many steps of the car's own light spacing in that gear (RpmLayout.StepBelowShift).
         /// The McLaren 720S GT3's blue and red come exactly one step after its all blue, in every gear, though the
@@ -372,6 +469,12 @@ namespace User.FXProRpmSync
             switch (Look)
             {
                 case PhaseLook.Alternate:
+                    if (AlternateSlots != null)
+                    {
+                        int k = LightEngine.RevSource(i, n, AlternateSlots.Length);
+                        if (k >= AlternateSlots.Length || AlternateSlots[k] == '.') return null;
+                        return (AlternateSlots[k] == '1') != flip ? Color1 : Color2;
+                    }
                     return (i % 2 == 0) != flip ? Color1 : Color2;
                 case PhaseLook.Centre:
                     int count = Math.Max(1, Math.Min(n, Count));
@@ -391,51 +494,150 @@ namespace User.FXProRpmSync
     public static class KnownRevPhases
     {
         /// <summary>
-        /// The cars whose lights this edition knows from measuring them in the sim: they use this edition's own data (a
-        /// profile of its own, else Lovely Car Data's, which was checked against the sim) with their stages, before the
-        /// game data FX Unleashed 0.7.6 reads from iRacing's files. That data keeps only each light's first colour: on the
-        /// BMW M4 GT3 the red and the two white dots never showed.
+        /// Cars with measured stages that need a dedicated mapping. A complete M4 record
+        /// supplies the current RPM boundaries for both blocks and both final colours.
         /// </summary>
         public static bool PreferOwn(string carKey) => carKey != null && (known.ContainsKey(carKey) || OwnProfiles.ContainsKey(carKey));
 
-        /// <summary>This edition's own profile of a car, measured in the sim; null when it has none.</summary>
-        public static CarLedProfile Profile(string carKey) =>
-            carKey != null && OwnProfiles.TryGetValue(carKey, out var make) ? make() : null;
+        /// <summary>A fresh profile with the measured geometry of the car, if known.</summary>
+        public static CarLedProfile Profile(string carKey) => Profile(carKey, null);
 
-        private static readonly Dictionary<string, Func<CarLedProfile>> OwnProfiles = new Dictionary<string, Func<CarLedProfile>>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["IRacing | bmwm4gt3"] = BmwM4Gt3,
-        };
+        internal static CarLedProfile Profile(string carKey, CarRev rev) =>
+            carKey != null && OwnProfiles.TryGetValue(carKey, out var make) ? make(rev) : null;
 
-        /// <summary>
-        /// BMW M4 GT3 (iRacing), measured on 2026-10-12: a lap of the Nordschleife, 8460 frames of the light bar with rpm and
-        /// gear, full throttle only. The bar lights in blocks, not light by light: 5 green together, then 5 light blue, then
-        /// all red (steady), then (KnownRevPhases) two white dots. 12 positions as on the car, the 3rd and the 10th empty (the
-        /// bar's two gaps). 6th gear is an estimate (few frames); reverse and neutral take 1st's.
-        /// </summary>
-        private static CarLedProfile BmwM4Gt3()
-        {
-            const string G = "#00FF00", B = "#0097FF", R = "#FF0000", Off = "#00000000";
-            int[] Row(int green, int blue, int red) => new[] { red, green, green, 0, green, green, green, blue, blue, blue, 0, blue, blue };
-            var gears = new Dictionary<string, int[]>
+        private static readonly Dictionary<string, Func<CarRev, CarLedProfile>> OwnProfiles =
+            new Dictionary<string, Func<CarRev, CarLedProfile>>(StringComparer.OrdinalIgnoreCase)
             {
-                ["1"] = Row(5400, 6050, 6620), ["2"] = Row(5955, 6335, 6605), ["3"] = Row(5950, 6265, 6590),
-                ["4"] = Row(6120, 6405, 6675), ["5"] = Row(6070, 6305, 6550), ["6"] = Row(6350, 6800, 7050),
+                ["IRacing | bmwm4gt3"] = BmwM4Gt3,
+                ["IRacing | mclaren720sgt3"] = McLaren720S,
             };
-            gears["R"] = gears["N"] = gears["1"];
+
+        // The 720S fills eight lamps, lights all ten blue, then replaces six of
+        // those blues with red. Keep both gaps and the two red centres. Only use
+        // a complete compatible record. Otherwise the existing database path
+        // and its one-step estimate are still available.
+        private static CarLedProfile McLaren720S(CarRev rev)
+        {
+            if (rev?.Gears == null) return null;
+            const string G = "#00FF00", Y = "#FFC000", O = "#FF4B01", R = "#FF0000", B = "#0857FF", Off = "#00000000";
+            const string last = "1212112121";
+            var ramp = new[] { G, G, Y, Y, O, O, R, R };
+            bool Read(CarRev row, out int[] curve)
+            {
+                curve = null;
+                if (row == null || row.ColourGuessed || row.BlinkRpm != 0 || row.Lights.Count != 10 ||
+                    row.Lights.Any(l => !(l.Pos >= 0 && l.Pos <= 1) || l.Stages.Count == 0)) return false;
+                var lamps = row.Lights.OrderBy(l => l.Pos).ToArray();
+                var slots = CarLightsDatabase.Slots(lamps.Select(l => l.Pos).ToList());
+                if (slots.Count != 12 || slots[2] != null || slots[9] != null) return false;
+                int blue = lamps[8].Stages[0].Rpm, prev = 0;
+                if (blue <= 0 || row.High <= blue || row.High >= CarLightsDatabase.NeverRpm) return false;
+                var result = new int[13];
+                result[0] = blue;
+                for (int i = 0; i < lamps.Length; ++i)
+                {
+                    var s = lamps[i].Stages;
+                    int b = i < 8 ? 1 : 0;
+                    bool red = last[i] == '1';
+                    if (s.Count != b + (red ? 2 : 1) || s[b].Rpm != blue ||
+                        !string.Equals(s[b].Colour, B, StringComparison.OrdinalIgnoreCase) ||
+                        (red && (s[b+1].Rpm != row.High || !string.Equals(s[b+1].Colour, R, StringComparison.OrdinalIgnoreCase)))) return false;
+                    if (i < 8 && (s[0].Rpm <= prev || s[0].Rpm >= blue ||
+                        !string.Equals(s[0].Colour, ramp[i], StringComparison.OrdinalIgnoreCase))) return false;
+                    result[i + (i < 2 ? 1 : i < 8 ? 2 : 3)] = prev = s[0].Rpm;
+                }
+                curve = result;
+                return true;
+            }
+            if (!Read(rev, out var main)) return null;
+            var curves = new Dictionary<string, int[]>();
+            var offsets = new Dictionary<string, int>();
+            foreach (string key in new[] { "R", "N", "1", "2", "3", "4", "5", "6" })
+            {
+                if (!rev.Gears.TryGetValue(key, out var gear) || !Read(gear, out var values)) return null;
+                curves.Add(key, values);
+                offsets.Add(key, gear.High - values[0]);
+            }
             return new CarLedProfile
             {
-                CarName = "BMW M4 GT3", LedNumber = 12, RedlineBlinkIntervalMs = 0, MatchedBy = "measured in the sim (FX Unleashed Enhanced)",
+                CarName = "McLaren 720S GT3", LedNumber = 12, FixedShiftRow = true,
+                MatchedBy = "iRacing 720S lamp stages per gear",
+                Colors = new[] { B, G, G, Off, Y, Y, O, O, R, R, Off, B, B },
+                MainCurve = main, GearRpm = curves,
+                PostShift = new RevPhase
+                {
+                    Look = PhaseLook.Alternate, Color1 = R, Color2 = B, AboveShiftRpm = rev.High - main[0],
+                    GearOffsets = offsets, AlternateSlots = last.Insert(8, ".").Insert(2, "."),
+                },
+            };
+        }
+
+        // Ten lamps, two gaps. The two whites after solid red are a separate threshold
+        // in each gear. Preserve the gear's interval through calibration and offsets.
+        private static CarLedProfile BmwM4Gt3(CarRev rev)
+        {
+            const string G = "#00FF00", B = "#0097FF", R = "#FF0000", W = "#FFFFFF", Off = "#00000000";
+            var fallback = new Dictionary<string, (int green, int blue, int red, int white)>
+            {
+                ["R"] = (4500, 5500, 6500, 6600), ["N"] = (4500, 5500, 6500, 6600),
+                ["1"] = (5477, 6037, 6597, 7157), ["2"] = (5947, 6347, 6747, 7147),
+                ["3"] = (5957, 6257, 6597, 6917), ["4"] = (6133, 6405, 6677, 6949),
+                ["5"] = (6070, 6310, 6550, 6990), ["6"] = (6200, 6700, 7200, 7245),
+            };
+
+            bool Read(CarRev row, out (int green, int blue, int red, int white) at)
+            {
+                at = default;
+                if (row == null || row.ColourGuessed || row.BlinkRpm != 0 || row.Lights.Count != 10 ||
+                    row.Lights.Any(l => l.Stages.Count != 3 || !(l.Pos >= 0 && l.Pos <= 1))) return false;
+                var lamps = row.Lights.OrderBy(l => l.Pos).ToArray();
+                var slots = CarLightsDatabase.Slots(lamps.Select(l => l.Pos).ToList());
+                if (slots.Count != 12 || slots[2] != null || slots[9] != null) return false;
+                var first = lamps[0].Stages;
+                at = (first[0].Rpm, lamps[5].Stages[0].Rpm, first[1].Rpm, first[2].Rpm);
+                if (at.green <= 0 || at.blue <= at.green || at.red <= at.blue || at.white <= at.red ||
+                    at.white >= CarLightsDatabase.NeverRpm) return false;
+                for (int i = 0; i < lamps.Length; i++)
+                {
+                    var s = lamps[i].Stages;
+                    if (s[0].Rpm != (i < 5 ? at.green : at.blue) || s[1].Rpm != at.red || s[2].Rpm != at.white ||
+                        !string.Equals(s[0].Colour, i < 5 ? G : B, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(s[1].Colour, R, StringComparison.OrdinalIgnoreCase) ||
+                        !string.Equals(s[2].Colour, i == 4 || i == 5 ? W : null, StringComparison.OrdinalIgnoreCase))
+                        return false;
+                }
+                return true;
+            }
+
+            // Do not mix thresholds from different versions of the car.
+            var rows = new Dictionary<string, (int green, int blue, int red, int white)>();
+            bool complete = Read(rev, out var main);
+            foreach (string key in fallback.Keys)
+            {
+                if (rev?.Gears == null || !rev.Gears.TryGetValue(key, out var gear) || !Read(gear, out var values))
+                { complete = false; break; }
+                rows.Add(key, values);
+            }
+            if (!complete) { rows = fallback; main = fallback["4"]; }
+
+            int[] Curve((int green, int blue, int red, int white) v) => new[] { v.red, v.green, v.green, 0,
+                v.green, v.green, v.green, v.blue, v.blue, v.blue, 0, v.blue, v.blue };
+            return new CarLedProfile
+            {
+                CarName = "BMW M4 GT3", LedNumber = 12, FixedShiftRow = true,
+                MatchedBy = complete ? "iRacing M4 lamp stages per gear" : "M4 measured fallback",
                 Colors = new[] { R, G, G, Off, G, G, G, B, B, B, Off, B, B },
-                GearRpm = gears, MainCurve = gears["3"],
+                GearRpm = rows.ToDictionary(p => p.Key, p => Curve(p.Value)), MainCurve = Curve(main),
+                PostShift = new RevPhase
+                {
+                    Look = PhaseLook.Centre, Count = 2, Color1 = W, AboveShiftRpm = main.white - main.red,
+                    GearOffsets = rows.ToDictionary(p => p.Key, p => p.Value.white - p.Value.red),
+                },
             };
         }
 
         private static readonly Dictionary<string, RevPhase[]> known = new Dictionary<string, RevPhase[]>(StringComparer.OrdinalIgnoreCase)
         {
-            // BMW M4 GT3 (iRacing), measured 2026-10-12 over a lap of the Nordschleife (8460 frames with rpm and gear): all red
-            // from 6550-6675 by gear, then from about 6900-7000 the bar goes out but for two white dots in the middle
-            ["IRacing | bmwm4gt3"] = new[] { new RevPhase { AboveShiftRpm = 350, Look = PhaseLook.Centre, Count = 2, Color1 = "#FFFFFF" } },
             // McLaren 720S GT3 (iRacing), measured 2026-10-12 (2674 frames of the car's dash with rpm and gear): the light data
             // is right up to all blue; then the bar turns red and blue on every other light (R B R B R R B R B R on its 10, the
             // ends red), steady, never trading places. It comes one step of the car's own light spacing after the blue in
@@ -445,15 +647,65 @@ namespace User.FXProRpmSync
         };
 
         /// <summary>A fresh copy of the car's stages, or null when none are known.</summary>
-        public static List<RevPhase> For(string carKey) =>
-            carKey != null && known.TryGetValue(carKey, out var p) ? p.Select(x => x.Clone()).ToList() : null;
+        public static List<RevPhase> For(string carKey)
+        {
+            if (carKey != null && known.TryGetValue(carKey, out var p)) return p.Select(x => x.Clone()).ToList();
+            var stage = Profile(carKey)?.PostShift;
+            return stage == null ? null : new List<RevPhase> { stage };
+        }
+    }
+
+    internal sealed class RevCycle
+    {
+        internal int AboveShift;
+        internal List<(double Seconds, string[] Colors)> Frames;
+
+        // A steady stage can start before the first blink (296). A later red blink (Temerario)
+        // must never move the start of the blue cycle up to the end of the range.
+        internal static int Start(CarRev rev, bool fixedRow) =>
+            fixedRow && rev.High < rev.BlinkRpm ? rev.High : rev.BlinkRpm;
+
+        internal static RevCycle[] Map(CarRev rev, double?[] slots, int[] map, bool steadyShift)
+        {
+            var source = map.Select(i => i == 0 ? null : slots[i - 1]).ToArray();
+            int shift = Start(rev, steadyShift);
+            var at = source.Select(s => s == null ? -1 : rev.BlinkPos.FindIndex(p => Math.Abs(p - s.Value) <= 1e-3)).ToArray();
+            if (at.Where((k, i) => k < 0 && source[i] != null).Any()) return null;
+            var cycles = new List<RevCycle>();
+            bool Add(int rpm, List<BlinkFrame> frames)
+            {
+                var mapped = new List<(double, string[])>();
+                foreach (var frame in frames)
+                {
+                    if (double.IsInfinity(frame.Seconds)) return false;
+                    var row = at.Select(k => k < 0 ? null : frame.Colours[k]).ToArray();
+                    for (int i = 0; i < row.Length; ++i)
+                        if (row[i] != null && (row[i] = RpmLayout.ExactColour(row[i])) == null) return false;
+                    mapped.Add((frame.Seconds, row));
+                }
+                if (!mapped.Any(f => f.Item2.Any(c => c != null))) return false;
+                cycles.Add(new RevCycle { AboveShift = rpm - shift, Frames = mapped });
+                return true;
+            }
+            // The shift colour remains solid until the blink threshold of this gear.
+            if (steadyShift && rev.High < rev.BlinkRpm)
+            {
+                var row = at.Select(k => k < 0 ? null : RpmLayout.ExactColour(rev.BlinkColour)).ToArray();
+                cycles.Add(new RevCycle { AboveShift = 0, Frames = new List<(double, string[])> { (1.0, row) } });
+            }
+            if (!Add(rev.BlinkRpm, rev.BlinkFrames)) return null;
+            foreach (var cycle in rev.LaterBlinks)
+                if (!Add(cycle.Rpm, cycle.Frames)) return null;
+            return cycles.ToArray();
+        }
     }
 
     public class GearCurve
     {
         public int[] Rpm = new int[RpmLightsMapper.WheelLeds];
         public int FlashRpm;
-        public GearCurve Clone() => new GearCurve { Rpm = (int[])Rpm.Clone(), FlashRpm = FlashRpm };
+        internal RevCycle[] GameCycles;
+        public GearCurve Clone() => new GearCurve { Rpm = (int[])Rpm.Clone(), FlashRpm = FlashRpm, GameCycles = GameCycles };
     }
 
     public enum OverrideKind { Offset, Custom, Pattern, Calibrated }
@@ -559,7 +811,7 @@ namespace User.FXProRpmSync
             foreach (var gear in RpmLightsMapper.SimProGears)
             {
                 var one = baseLayout.ForGear(gear).Offset(Move(gear));
-                result.Gears[gear] = new GearCurve { Rpm = one.Rpm, FlashRpm = one.FlashRpm };
+                result.Gears[gear] = new GearCurve { Rpm = one.Rpm, FlashRpm = one.FlashRpm, GameCycles = one.GameCycles };
             }
             return result;
         }

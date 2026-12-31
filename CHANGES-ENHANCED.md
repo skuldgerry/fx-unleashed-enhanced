@@ -7,6 +7,56 @@ their names, so SimHub keeps its activation and control bindings; only the name 
 
 Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanced revision.
 
+## 0.8.12
+
+This release also includes the changes listed under 0.8.10 and 0.8.11 below. Both were local builds.
+
+- On the FX Pro, enable **720S GT3 pit lights (iRacing)** under **Pit limiter** for a profile to flash both sides white twice a second while the McLaren's ten green lights stay on. Speed warnings, ABS, TC and flags retain priority.
+
+- On the FX Pro, **296 GT3 pit lights (iRacing)** under **Pit limiter** flashes all six side LEDs with the Ferrari's white limiter bar. Enable it per profile. ABS, TC and other alerts take priority.
+
+- The optional **Temerario GT3 side lights (iRacing)** setting on the FX Pro follows the blue shift flash, red cut and magenta pit pattern. White pulses indicate a stopped car. Existing alerts take priority. The separate ABS option mirrors yellow on both sides when the global signal is active.
+
+- New Temerario dashboard bindings read short high-beam and wiper inputs on telemetry updates. Gain/loss can use a valid session-optimal sector before the first timed lap. The predicted time uses the matching best-lap reference.
+
+- A popup watch can specify its own value font. A decimal brake-bias reading can now share the popup with the original TC and ABS digits.
+
+- The optional **M4 GT3 pit lights (iRacing)** switch under **Pit limiter** adds the right red and magenta pair to the FX Pro. It follows the stock M4 blink and shows four yellow lamps between two red ones just over pit speed. Side alerts keep priority.
+
+- An iRacing Mustang GT3 dashboard can use the local fuel history for the selected layout to estimate remaining laps before the first timed lap. Only dashboards requesting the new fuel property use this feature.
+
+- The FX Pro can show iRacing 911 GT3 R (992) headlight flashes on the upper side pair. Turn on the option under **While driving** in a built-in light preset. Compatible dashboards can use `headlightFlashOnScreen` to avoid displaying the same signal twice.
+
+- USB dashboards track changes to watched settings behind a full-screen startup or standby mask. An opaque mask above the popup now hides it, and the adjustment stays dismissed when the mask goes away.
+
+- The FX Pro can show a different ABS pattern for each of five iRacing cars. In **ABS active**, select the AMG GT3, 911 GT3 R (992), Mustang GT3, 720S GT3 or Temerario GT3. The AMG can also keep the profile's side alert. Both sides use the global ABS signal. Existing presets keep their current behaviour.
+
+- In USB mode the iRacing Huracán GT3 EVO keeps ten shift lamps with both gaps and six central pit lights. At the final step all ten stay cyan. With car data selected, generic rev alerts and the brake bias pointer leave active shift lamps visible. Side and button alerts remain available.
+
+- USB dashboards can bind a time field to `predictedLapOrBest` to show the session best while the live prediction is unavailable. The field stays empty in pit lane. Existing `predictedLap` fields keep their usual behaviour.
+
+- With iRacing car lights selected, a brake bias adjustment gives way to the first active shift lamp, including the 992’s projected row. The Mustang ignores momentary neutral between forward gears for up to 150 ms while moving, with immediate neutral indication at rest and in the pit lane.
+
+- In USB mode the iRacing Temerario uses eight distinct shift lamps. Two separated positions on the top row represent the outer banks during the blue and red flashes and in the pits. Both flash thresholds follow the current gear. The side LEDs remain available for independent alerts.
+
+- In USB mode the iRacing Porsche 911 GT3 R (992) and Mercedes-AMG GT3 EVO keep their per-gear shift flash through both halves of the cycle. The generic rev limiter alert still works on other targets. The AMG keeps ten shift lamps with both gaps, and six alternating lamps in the pits. With game lights selected the 992 continues to show RPM on the FX Pro under the pit limiter. Saved per-car and whole-wheel limiter effects take priority.
+
+- The iRacing Mustang GT3 uses four pairs of green shift lights and a ten-lamp blue flash in USB mode. Its per-gear flash takes priority over the generic rev limiter alert on the rev bar. Neutral keeps the two inner blue lamps between the white pit pulses. Side and button alerts remain available.
+
+- In iRacing, the McLaren 720S GT3 keeps ten shift lamps and both gaps through the solid blue and red/blue stages in USB mode. Each gear uses the two separate thresholds from a complete game record. The centre pair stays red in the final pattern. Side alerts and the pit limiter keep their own mappings.
+
+- The BMW M4 GT3 in iRacing uses ten shift lights in USB mode, with the two gaps on the car's display. The five green and five light blue lights turn solid red, then only the two centre lights turn white. Each gear has its own four thresholds, including the first two gears. A complete game record takes priority over the built-in thresholds. The pit limiter and side alerts remain independent.
+
+- In USB mode the iRacing Ferrari 296 GT3 uses the six central shift lights from its car data. Green, yellow and red pairs give way to a solid red row and then a red flash at the thresholds for each gear. The limiter flashes the full top row white. The side lights keep their configured signals.
+- On that profile the first shift light takes priority over the brake bias pointer, even when it comes on before the generic shift warning.
+- A shared notification strip can use `lastAdjustmentBias`, `lastAdjustmentTc` and `lastAdjustmentAbs`. Only the most recent control stays highlighted, for 1.5 s. Existing brake bias arrows keep their own timing.
+- Dashes can use `pitSpeedDelta` for the unrounded difference between speed and the pit limit in km/h. Negative values mean the car is below the limit. The value is empty when the limit is unknown.
+
+- In USB mode the iRacing Temerario GT3 now plays both the gear-specific shift flash and the later rev limiter flash. Both use the game's cycle times. Offsets and per-gear calibration move both thresholds together.
+- With car data in use the measured limiter cycle takes precedence over the generic rev limiter warning on the rev bar. Other alert targets, manual alert previews and the side LEDs keep their settings.
+- With the matching game pit lights selected, the pit limiter switch selects the magenta pattern on the same lamps as the shift lights. The generic pit lane speed pointer yields to the car's own display.
+- The iRacing demo treats headlight flash and both wiper commands as switches. Their lamps stay off until the corresponding preview is selected.
+
 ## 0.8.11
 
 - Dashes that drop to 30 Hz under load can retry the requested rate once they run steadily again. Repeated slowdowns increase the wait between attempts.
@@ -76,7 +126,9 @@ Based on FX Unleashed 0.8.1. The last digit of the version identifies the Enhanc
   track says so where it is picked; the two actions that move a car's lights from the wheel can be bound in the rev lights
   editor.
 
-## Rev lights
+## Rev lights in 0.7.6
+
+The profiles below describe the first Enhanced release. See [0.8.12](#0812) for the current gear thresholds and pit patterns.
 
 - **Measured cars use measured data.** For the cars measured in the sim, this edition's own data comes before the game
   data FX Unleashed 0.7.6 reads from iRacing's files (which keeps only each light's first colour; on the BMW M4 GT3 the
