@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/skuldgerry/fx-unleashed-enhanced/releases/download/v0.8.12/FXUnleashed-v0.8.12.zip"><strong>Download Enhanced 0.8.12</strong></a>
   &nbsp; · &nbsp;
-  <a href="https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.1.0/all-dashes-1.1.0.zip"><strong>Download FX Pro dashes 1.1.0</strong></a>
+  <a href="https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/all-dashes-1.2.0.zip"><strong>Download 12 FX Pro dashboards · 1.2.0</strong></a>
 </p>
 
 <p align="center">
@@ -20,45 +20,37 @@
   <a href="../CHANGES-ENHANCED.md">Changelog</a>
 </p>
 
-> [!IMPORTANT]
-> **Use the original FX Unleashed.** It is ziadkadry99's work, and the project to use and support:
-> [fxunleashed/fx-unleashed](https://github.com/fxunleashed/fx-unleashed) and [fxunleashed.com](https://fxunleashed.com).
-> This edition is just my own changes for my own use case; I decided to make it public in case someone finds them
-> helpful. See the [iRacing dashboard catalogue](https://github.com/skuldgerry/fx-unleashed-dashes#catalogue) for individual downloads.
+**Enhanced 0.8.12** is an independent fork of [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed) by
+ziadkadry99 and contributors. It adds per-car iRacing lights, live previews on the wheel,
+dashboard ZIP imports and settings backups. [See the full changelog](../CHANGES-ENHANCED.md).
 
-> **An independent community project.** FX Unleashed Enhanced is a modified version of FX Unleashed by ziadkadry99. It
-> is not made or supported by the FX Unleashed project, and neither is affiliated with, endorsed by or supported by
-> Simagic. Simagic, FX Pro and SimPro Manager are trademarks of their owners, used only to say which hardware this works
-> with. The software is provided "as is", without warranty of any kind. Use it at your own risk.
-
-## Built on FX Unleashed
-
-All the real work behind this plugin is **[FX Unleashed](https://github.com/fxunleashed/fx-unleashed)** by
-**ziadkadry99** and its contributors: the plugin itself, Unleashed mode and its custom firmware, the dash format and
-designer, the library, the lights engine and everything else. Its website is **[fxunleashed.com](https://fxunleashed.com)**.
-This edition follows each FX Unleashed release. **Enhanced 0.8.12** is based on **FX Unleashed 0.8.1**.
-The last digit identifies the Enhanced revision.
-
-For setup, the custom firmware, dashes, the library and everything not listed here, the original documentation applies:
-its **[README](../README.md)**, its **[setup guide](../docs/setup.md)** and its website. Every change of this edition is
-listed in [CHANGES-ENHANCED.md](../CHANGES-ENHANCED.md).
+[Install Enhanced](#install) · [Original FX Unleashed](https://fxunleashed.com) · [Hardware setup](../docs/setup.md)
 
 ## FX Pro dashboards
 
-The [companion pack](https://github.com/skuldgerry/fx-unleashed-dashes) adds five iRacing GT3
-dashboards and a general GT layout. [Install Enhanced](#install), then select the
-[dash ZIP](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.1.0/all-dashes-1.1.0.zip)
-under **Dashes → Import a file…** and assign each screen to its car. Importing the pack leaves your light preset alone.
+The [1.2.0 pack](https://github.com/skuldgerry/fx-unleashed-dashes/releases/tag/dashes-v1.2.0) covers **11 iRacing GT3 cars and one general GT layout**.
+Open a car guide to compare race, qualifying and pit displays, check telemetry limits
+and download a single dashboard.
 
-The screens request 60 updates per second. [Per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
-lets tyre temperatures update less often while gears and warnings stay responsive. Actual redraws
-depend on telemetry and wheel load. See [car features and official plugin compatibility](https://github.com/skuldgerry/fx-unleashed-dashes#compatibility)
-before choosing a version. The four-page Huracán needs picture memory.
+| [Lamborghini Temerario GT3](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/temerario-gt3.md) | [Porsche 911 GT3 R (992)](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/911-gt3-r.md) |
+| :---: | :---: |
+| [![Temerario RACE1 with tyre data and lap timing](https://raw.githubusercontent.com/skuldgerry/fx-unleashed-dashes/dashes-v1.2.0/docs/images/lamborghini-temerario-gt3-iracing.png)](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/temerario-gt3.md) | [![Porsche RACE 2 with gear and brake bias](https://raw.githubusercontent.com/skuldgerry/fx-unleashed-dashes/dashes-v1.2.0/docs/images/porsche-911-gt3-r-iracing.png)](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/911-gt3-r.md) |
+
+1. [Install Enhanced](#install) and set the FX Pro to Unleashed mode.
+2. In SimHub, choose **Dashes → Import a file…** and select the [dashboard ZIP](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/all-dashes-1.2.0.zip).
+3. Assign each screen to its car. Enable picture memory for the four-page Huracán.
+   The dashboard import preserves your light preset.
+
+The displays target up to 60 Hz. [Per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
+lets gear and warning updates take priority over slower readings such as tyre temperature.
+Actual refresh depends on telemetry and the connection to the wheel.
+
+[All 12 guides and downloads](https://github.com/skuldgerry/fx-unleashed-dashes#catalogue) · [Compatibility with official FX Unleashed](https://github.com/skuldgerry/fx-unleashed-dashes#compatibility)
 
 ## iRacing GT3 rev lights
 
 **FX Pro · Unleashed mode · Enhanced 0.8.12.** The plugin drives the 15 lamps along the top of
-the wheel. Eight iRacing GT3 cars have dedicated patterns. They follow the car's own RPM data
+the wheel. Eight iRacing GT3 cars have dedicated patterns. They follow the car’s own RPM data
 and the selected gear. You can use them with any dashboard.
 
 1. In the built-in lights editor, turn on **Use the car's real rev lights when known**.
@@ -70,11 +62,10 @@ and the selected gear. You can use them with any dashboard.
 
 ![Two recorded stages per car on the 15-lamp FX Pro row. Dark circles mark unused positions. The table gives gear coverage.](../docs/enhanced/iracing-gt3-shift-lights.png)
 
-Each row shows two snapshots of the **iRacing** shift sequence. Colours are illustrative.
-**6/6 means 100% gear coverage** for the pictured shift pattern in the recorded LED commands.
-We counted a gear only after it had been engaged for at least 100 ms. This avoids counting
-a lingering flash immediately after an upshift. It measures coverage of the six forward gears. It cannot
-certify every RPM threshold or guarantee that a brief pulse was visible on the physical wheel.
+**6/6 means 100% gear coverage** for the pictured shift pattern in recorded iRacing LED
+commands. A gear counts after 100 ms in gear to exclude a flash from the previous shift.
+The colours are illustrative. This measure covers gear selection only. Individual RPM
+thresholds and short flashes on the physical wheel still depend on timing.
 
 | iRacing car | Gears logged | Shift sequence | PIT and optional effects |
 | --- | :---: | --- | --- |
@@ -122,140 +113,129 @@ dashboards can still show their own flash.
 
 ## What's added
 
-### See it on the wheel, right where you edit it
+### Live previews on the wheel
 
-Every part of the lights editor has a **play** button. Press it and the wheel stays in that state (driving, a menu, the
-engine off, the start-up, the pit limiter...) with your lights, and **follows every change you make**: pick another effect,
-colour or brightness and the wheel shows it at once. Press **stop**, leave the tab or start a game to give the wheel back.
-An info mark next to each one says what you should see.
+Press **Play** in the lights editor to hold a preview while you change colours, effects and
+brightness. **Show on the wheel** uses the state selected under **Preview as**. Rev bar extras,
+encoder levels and individual alerts each have their own preview. Press **Stop**, switch tabs
+or start a game to return to live control.
 
-- **Show on the wheel**, top right of the preview, holds the state picked under "Preview as".
-- Each **rev bar extra** (pit speed, refuelling, brake bias, launch aid...), the **encoder levels** and **every alert in
-  turn** play their scripted scenario.
-
-![The lights editor: "Your lights" with its play button and links, and a section with play and info](../docs/enhanced/play-buttons.png)
+![Play and information controls in the lights editor](../docs/enhanced/play-buttons.png)
 
 ### Try any alert
 
-Each alert has its own play button: the wheel shows it as if its moment had come, over the driving lights, and follows its
-colour, lights, rhythm and style as you change them. No need to wait for a blue flag to see what it looks like.
+Play an alert over the driving lights to check button selection, colour, rhythm and duration.
+You can test a blue flag or an ABS warning while parked.
 
-![The alerts list with a play button on each alert, the button picker open, and a custom alert that stays on](../docs/enhanced/alerts.png)
+![Alert previews and the button picker](../docs/enhanced/alerts.png)
 
 ### Alerts on single buttons
 
-An alert can light **single buttons' own lights**, next to or instead of the light groups: press the alert's buttons icon
-and pick them on a drawing of the wheel (click their lights, or press the buttons on the wheel). And a custom alert can
-**stay on** for a number of seconds after its condition was last true, for values that only flicker on for an instant.
+Select the buttons icon on an alert. Pick lamps on the wheel diagram or press the corresponding
+buttons on your wheel. You can combine individual buttons with light groups. The FX Pro includes
+a default button map. Adjust it under **Button lights** if a press selects the wrong lamp.
 
-The example this was made for: the button you flash your headlights with lights up when the car really flashes. In
-iRacing, `DataCorePlugin.GameRawData.Telemetry.dcHeadlightFlash` is true for only about 70 ms per press; with
-**Stays on: 2.5 s** the button lights for the whole flash. Another: two buttons blinking while the pit limiter is on (a
-custom alert on `pitLimiter`, with those two buttons picked).
+For a headlight reminder, set a custom alert on `DataCorePlugin.GameRawData.Telemetry.dcHeadlightFlash`
+and select the flash button. The iRacing signal can last only about 70 ms. Set **Stays on** to
+**2.5 s** to keep the indicator active for the whole sequence.
 
-![The headlight button lights up for the whole flash in iRacing](../docs/enhanced/flash.gif)
+![Headlight button lit during an iRacing flash](../docs/enhanced/flash.gif)
 
-The FX Pro comes with its **usual button map**, so a button's light works without mapping the buttons first (map them
-yourself if one lights the wrong light). The Button lights card now says what the map is for, separately from the colour
-of "Light a button while it's pressed".
+![FX Pro button mapping](../docs/enhanced/button-lights.png)
 
-![The Button lights card](../docs/enhanced/button-lights.png)
+### Button and encoder colours
 
-### Buttons and encoders in colours of their own
+Under **Your lights**, open **Buttons** or **Encoders**, select lamps and assign a colour.
+Keep the group animation or choose a separate effect such as breathing, heartbeat, strobes,
+sparkle or twinkling stars. Encoder brightness can reflect the current setting. Alerts, pit
+effects and setting changes take priority.
 
-Under **Buttons** and **Encoders** in "Your lights", pick lights on the drawing of the wheel (click them, or press their
-buttons) and give them a colour that stays theirs while you drive: the pit limiter button always red, the TC encoder
-always blue, easy to find. Each row either keeps **the group's effect in that colour** (a plasma ripples, a breath fades,
-in shades of that one colour; on the encoders' setting levels, dim for a low setting and full for a high one) or gets
-**an effect of its own** in it: steady, breathing, heartbeat, strobes, sparkle or twinkling stars. Alerts and the pit
-limiter still show over them, and so does an encoder's blink when its setting changes.
+![Red pit limiter button with the group animation](../docs/enhanced/own-colours.png)
 
-![Your lights, Buttons: a plasma, and the pit limiter button in red of its own](../docs/enhanced/own-colours.png)
+### Custom conditions
 
-### Alerts: no colour, a note, long conditions
+Choose **No colour** to pulse or blink a lamp in its existing colour. Use the note field to
+describe a custom alert. Open the pencil next to **On while** to edit longer expressions.
 
-- An alert's colour can be **No colour**: its lights keep the colour they have (the effect's, or one of their own) and
-  just blink or pulse in the alert's rhythm.
-- Each custom alert has a **note** for what it's for, under its row and on its name.
-- The pencil next to **On while** opens the condition in a bigger box, to paste and read a long formula.
-
-The example these were made for: the voice button keeps its colour and blinks while someone is talking on iRacing's radio,
-so you know even with the sound muted or on the wrong device. A custom alert with No colour, the voice button picked, and
-this condition:
+To blink the voice button when **another driver** transmits in iRacing, select that button,
+choose **No colour** and enter this condition.
 
 ```
 [DataCorePlugin.GameRawData.Telemetry.RadioTransmitCarIdx] >= 0 && [DataCorePlugin.GameRawData.Telemetry.RadioTransmitCarIdx] != [DataCorePlugin.GameRawData.Telemetry.PlayerCarIdx]
 ```
 
-![Two custom alerts: the headlight flash with its note, and the voice button with no colour](../docs/enhanced/alert-note.png)
+![Custom headlight and radio alerts](../docs/enhanced/alert-note.png)
 
-![The condition in the bigger box](../docs/enhanced/alert-condition.png)
+![Expanded condition editor](../docs/enhanced/alert-condition.png)
 
-### Any colour
+### Colour picker
 
-Every colour field opens the ready colours and a picker for any other: a square of saturation and brightness over a strip
-of hues. An alert's also offers No colour.
+Choose a preset or set hue, saturation and brightness directly.
 
-![The colour picker: no colour, ready colours, and any colour](../docs/enhanced/colour-picker.png)
+![Colour presets and picker](../docs/enhanced/colour-picker.png)
 
 ### Driver number screensaver
 
-Your racing number and your name, each switched on on its own and each in its colour, like the Lovely Dashboard's idle
-screen: built in (Idle & sleep tab) instead of a picture to make and upload. It can have a light running along a line
-under the number, or that line breathing. With neither the number nor the name, it shows the FX Unleashed Enhanced logo.
+Under **Idle & sleep**, show your name, number or both. Set each colour separately and choose
+a travelling light or breathing line. Switch both fields off to display the Enhanced logo.
 
-![The driver number screensaver: a number and a name, and the logo](../docs/enhanced/driver-number.png)
+![Number, name and logo screensavers](../docs/enhanced/driver-number.png)
 
-### Dashes from a zip
+### Dashes from a ZIP
 
-The Dashes tab's **Import a file…** (and dropping onto the tab) takes a zip of dashes too, such as the all-dashes pack in
-my dashes' releases: each dash in it is checked like a dash file of its own.
+Drop a [dashboard archive](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/all-dashes-1.2.0.zip) onto **Dashes** or use **Import a file…**.
+Enhanced validates each dashboard separately and skips identical copies.
 
-### A clearer lights editor
+### Lights editor shortcuts
 
-- "Your lights" says it is the look **while driving**, with links to every other part of the editor (not driving, engine
-  start and stop, pit limiter, while driving, rev bar extras, alerts).
-- The encoders' **setting levels** (ABS, TC, brake bias, DIFF, map) are a switch of their own, not one more effect in the
-  list.
-- An effect that **Hold still** or **Side lights dark** changes on track says so where you pick it.
-- The two actions that move a car's shift lights earlier or later from a wheel button can be bound right in the rev lights
-  editor.
+**Your lights** links to startup, shutdown, PIT, driving, rev bar extras and alerts.
+Encoder setting levels have a separate switch. The effect picker marks effects affected by
+**Hold still** and **Side lights dark**. Bind earlier and later shift points directly in
+the rev lights editor.
 
 ### Backup and move your settings
 
-**About > Backup**: export your lights, alerts, dashes per car, car tuning, buttons and options to one file, with your
-dash and screensaver files in a zip if you like, and import them on this PC or another. What belongs to one PC and one wheel
-(firmware and screen state, presets captured from SimPro, where updates come from) is never exported or imported. An
-import is applied the next time SimHub starts, after a copy of your current settings is kept.
+Use **About → Backup** to export lighting, alerts, car assignments, tuning, buttons and
+options. Include dashboards and screensavers in the ZIP to move them to another PC.
+SimHub applies imports on the next launch after saving the current setup. Firmware,
+screen state, presets captured from SimPro and the update source stay with the original PC.
 
-![About > Backup: export and import settings](../docs/enhanced/backup.png)
+![Export and restore in the Backup panel](../docs/enhanced/backup.png)
 
 ## Install
 
-Enhanced 0.8.12 uses **SimHub 9.11 or newer**. For Unleashed mode on the FX Pro, see the
+Use **SimHub 9.11 or newer**. For FX Pro Unleashed mode, follow the
 [original setup guide](https://fxunleashed.com/start/) for firmware build 9 or newer.
-Export your current settings under **About > Backup** before updating. You can update from the
-About tab or [download the plugin](https://github.com/skuldgerry/fx-unleashed-enhanced/releases/tag/v0.8.12) to install it manually.
+If you already use Enhanced, back up your setup under **About → Backup** before updating.
+The **About** tab can update the plugin directly.
 
-1. Close SimHub.
-2. Copy `User.FXProRpmSync.dll` from a release zip of this repository into your SimHub folder (normally
-   `C:\Program Files (x86)\SimHub\`), replacing the one there. It is the same file name as the official plugin: **use one
-   or the other**, not both.
-3. Start SimHub. The plugin shows as **FX Unleashed Enhanced**; your settings, dashes and bindings are kept.
+### Manual installation
 
-Updates come from this repository's releases (About tab). Settings from the official plugin are pointed here on the first
-start, so an official update doesn't replace this edition by surprise.
+1. [Download Enhanced 0.8.12](https://github.com/skuldgerry/fx-unleashed-enhanced/releases/download/v0.8.12/FXUnleashed-v0.8.12.zip) and close SimHub.
+2. Extract `User.FXProRpmSync.dll` to your SimHub folder, normally
+   `C:\Program Files (x86)\SimHub\`. Both plugins use the same DLL name. Use one version at a time.
+3. Start SimHub. Open **FX Unleashed Enhanced** and check your car assignments and light preset.
+4. For the FX Pro, [import the iRacing dashboards](#fx-pro-dashboards) and
+   [choose your shift light settings](#iracing-gt3-rev-lights).
 
-**Going back to the official plugin:** install its DLL the same way, and in About > More set "Releases from" back to
-`fxunleashed/fx-unleashed`. Your settings load there too; it ignores what it doesn't know (single-button alerts and their
-hold time, colours of their own, the driver number and alerts' notes are dropped the next time it saves). Export a backup
-first.
+### Return to official FX Unleashed
+
+The first Enhanced launch switches the update source to this repository. Before switching back,
+export an Enhanced backup. Install the official DLL and set **About → More → Releases from**
+to `fxunleashed/fx-unleashed`. The official plugin can discard Enhanced-only settings on save,
+including button alerts, hold times, custom colours, driver number and notes.
 
 ## License and credits
 
-- **[FX Unleashed](https://github.com/fxunleashed/fx-unleashed)** by ziadkadry99 and contributors, GPL-3.0 or later.
-  **This edition** by [skuldgerry](https://github.com/skuldgerry), under the same licence: see
-  [LICENSE](../LICENSE), [NOTICE](../NOTICE) and [CHANGES-ENHANCED.md](../CHANGES-ENHANCED.md).
-- Car rev light data, dashes and other credits: as listed in the [NOTICE](../NOTICE).
-- No Simagic software is in this repository or its releases. The custom firmware for Unleashed mode is FX Unleashed's,
-  from [fx-unleashed-firmware](https://github.com/fxunleashed/fx-unleashed-firmware).
+The original [FX Unleashed](https://github.com/fxunleashed/fx-unleashed) by **ziadkadry99 and contributors** provides the
+plugin, Unleashed mode, the dashboard format and designer, the library and the lighting engine.
+See the [original README](../README.md) for shared features and
+[FX Unleashed firmware](https://github.com/fxunleashed/fx-unleashed-firmware) for the custom firmware.
+
+Enhanced by [Skuldgerry](https://github.com/skuldgerry) uses the same GPL-3.0-or-later licence.
+See the [licence](../LICENSE), [credits and third-party data](../NOTICE) and
+[changes](../CHANGES-ENHANCED.md).
+
+This independent fork receives no support from the original project or Simagic. Simagic,
+FX Pro and SimPro Manager are trademarks of their respective owners. Releases contain
+no Simagic software and come without warranty.
