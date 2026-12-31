@@ -8,12 +8,15 @@
 </p>
 
 > [!IMPORTANT]
-> **We recommend the original [FX Unleashed](https://fxunleashed.com/) for most drivers.**
-> Start with the [official setup guide](https://fxunleashed.com/start/) and support
-> [ziadkadry99 and the FX Unleashed contributors on GitHub](https://github.com/fxunleashed/fx-unleashed).
+> **Please use the official [FX Unleashed](https://fxunleashed.com/).** Follow the
+> [official setup guide](https://fxunleashed.com/start/) and support
+> [ziadkadry99 and the other contributors on GitHub](https://github.com/fxunleashed/fx-unleashed).
+>
+> Enhanced is my personal project. I built it for my own sim racing setup and decided to make it public
+> in case anyone else finds the changes useful. — [Skuldgerry](https://github.com/skuldgerry)
 
 **Enhanced 0.8.12** is an independent fork of [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed/releases/tag/v0.8.1).
-Choose Enhanced for the full set of 12 dashboards, [iRacing GT3 light profiles](#iracing-gt3-rev-lights),
+It supports all 12 dashboards and adds [iRacing GT3 light profiles](#iracing-gt3-rev-lights),
 live previews on the wheel and settings backups.
 
 <p align="center">
