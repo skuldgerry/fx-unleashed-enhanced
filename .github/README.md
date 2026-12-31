@@ -1,19 +1,30 @@
 <p align="center">
-  <img src="../assets/brand/lockup-enhanced.png" alt="FX Unleashed Enhanced" width="460">
+  <a href="https://github.com/skuldgerry/fx-unleashed-enhanced/releases/tag/v0.8.12"><img src="../assets/brand/lockup-enhanced.png" alt="FX Unleashed Enhanced" width="460"></a>
 </p>
 
 <p align="center">
-  An enhanced edition of <a href="https://github.com/fxunleashed/fx-unleashed"><b>FX Unleashed</b></a>, the free SimHub
-  plugin for the Simagic FX Pro, GT Neo and FX: more ways to see your lights on the wheel while you set them up, alerts on
-  single buttons, buttons and encoders in colours of their own, a driver number screensaver, measured shift lights for
-  some iRacing cars, and a backup of your settings.
+  <strong>SimHub plugin for the Simagic FX Pro, GT Neo and FX</strong><br>
+  Custom lights, dashboard tools and settings backups, built on FX Unleashed.
+</p>
+
+<p align="center">
+  <a href="https://github.com/skuldgerry/fx-unleashed-enhanced/releases/download/v0.8.12/FXUnleashed-v0.8.12.zip"><strong>Download Enhanced 0.8.12</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.1.0/all-dashes-1.1.0.zip"><strong>Download FX Pro dashes 1.1.0</strong></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> &nbsp; · &nbsp;
+  <a href="https://github.com/skuldgerry/fx-unleashed-dashes#dashboards">iRacing dashboard gallery</a> &nbsp; · &nbsp;
+  <a href="#iracing-gt3-rev-lights">iRacing rev lights</a> &nbsp; · &nbsp;
+  <a href="../CHANGES-ENHANCED.md">Changelog</a>
 </p>
 
 > [!IMPORTANT]
 > **Use the original FX Unleashed.** It is ziadkadry99's work, and the project to use and support:
 > [fxunleashed/fx-unleashed](https://github.com/fxunleashed/fx-unleashed) and [fxunleashed.com](https://fxunleashed.com).
 > This edition is just my own changes for my own use case; I decided to make it public in case someone finds them
-> helpful. My dashes and my lights profile are in [fx-unleashed-dashes](https://github.com/skuldgerry/fx-unleashed-dashes).
+> helpful. See the [iRacing dashboard catalogue](https://github.com/skuldgerry/fx-unleashed-dashes#catalogue) for individual downloads.
 
 > **An independent community project.** FX Unleashed Enhanced is a modified version of FX Unleashed by ziadkadry99. It
 > is not made or supported by the FX Unleashed project, and neither is affiliated with, endorsed by or supported by
@@ -32,15 +43,82 @@ For setup, the custom firmware, dashes, the library and everything not listed he
 its **[README](../README.md)**, its **[setup guide](../docs/setup.md)** and its website. Every change of this edition is
 listed in [CHANGES-ENHANCED.md](../CHANGES-ENHANCED.md).
 
-## [Dashes and tools](https://github.com/skuldgerry/fx-unleashed-dashes)
+## FX Pro dashboards
 
-The wheel can check for changes 60 times a second. Enhanced adds optional [per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
-for expensive readouts. Gear changes, warning visibility and colour thresholds can still respond on the next tick.
-The actual rate depends on SimHub's data, the dash and the wheel.
+The [companion pack](https://github.com/skuldgerry/fx-unleashed-dashes) adds five iRacing GT3
+dashboards and a general GT layout. [Install Enhanced](#install), then select the
+[dash ZIP](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.1.0/all-dashes-1.1.0.zip)
+under **Dashes → Import a file…** and assign each screen to its car. Importing the pack leaves your light preset alone.
 
-[Download the FX Pro dash pack](https://github.com/skuldgerry/fx-unleashed-dashes/releases/tag/dashes-v1.1.0) for the
-GT default, R8, M4, Z06, Huracán and Temerario. Each file can be imported separately.
-The plugin's GT3 light profiles also work with other dashboards.
+The screens request 60 updates per second. [Per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
+lets tyre temperatures update less often while gears and warnings stay responsive. Actual redraws
+depend on telemetry and wheel load. See [car features and official plugin compatibility](https://github.com/skuldgerry/fx-unleashed-dashes#compatibility)
+before choosing a version. The four-page Huracán needs picture memory.
+
+## iRacing GT3 rev lights
+
+**FX Pro · Unleashed mode · Enhanced 0.8.12.** The plugin drives the 15 lamps along the top of
+the wheel. Eight iRacing GT3 cars have dedicated patterns. They follow the car's own RPM data
+and the selected gear. You can use them with any dashboard.
+
+1. In the built-in lights editor, turn on **Use the car's real rev lights when known**.
+2. Under **Pit limiter**, enable **Use each car's own limiter lights from the game's data**.
+   A saved car override or a whole-wheel pit effect can change the result.
+3. For the optional effects below, use **Pit limiter** for the M4, 296 and 720S and **While driving**
+   for the Temerario and 911. [ABS by car](#abs-lights-by-car) has its own controls.
+   Side alerts such as ABS and TC take priority.
+
+![Two recorded stages per car on the 15-lamp FX Pro row. Dark circles mark unused positions. The table gives gear coverage.](../docs/enhanced/iracing-gt3-shift-lights.png)
+
+Each row shows two snapshots of the **iRacing** shift sequence. Colours are illustrative.
+**6/6 means 100% gear coverage** for the pictured shift pattern in the recorded LED commands.
+We counted a gear only after it had been engaged for at least 100 ms. This avoids counting
+a lingering flash immediately after an upshift. It measures coverage of the six forward gears. It cannot
+certify every RPM threshold or guarantee that a brief pulse was visible on the physical wheel.
+
+| iRacing car | Gears logged | Shift sequence | PIT and optional effects |
+| --- | :---: | --- | --- |
+| BMW M4 GT3 | **6/6** | Five green and five light blue, then red, then two white centre lamps | Optional red and magenta pair on the right in PIT |
+| Lamborghini Huracán GT3 EVO | **6/6** | Ten lamps with two gaps. All ten hold cyan at the final step | Six central PIT lamps. Uses the preset's side alerts |
+| Mercedes-AMG GT3 | **6/6** | Ten lamps fill inwards, then flash red | Six alternating PIT lamps. Optional ABS on the bar with preset sides |
+| Porsche 911 GT3 R (992) | **6/6** | The car's 16 positions map to 15. The bar flashes blue | RPM stays visible in PIT. Optional high-beam flash on the upper side pair |
+| Ferrari 296 GT3 | **5/6** | Six adjacent lamps at positions 5–10. Green, yellow and red pairs turn solid red, then flash | Full white PIT row with optional white sides in sync |
+| Ford Mustang GT3 | **5/6** | Four green pairs lead to a ten-lamp blue flash | White PIT pulses with two blue lamps in neutral. Optional ABS on the bar and lower sides |
+| Lamborghini Temerario GT3 | **5/6** | Eight shift lamps with distinct blue shift and red limiter flashes | Optional white at rest, blue or red at high RPM and magenta in PIT |
+| McLaren 720S GT3 EVO | **5/6** | Ten lamps keep their gaps through blue and red/blue. The centre pair stays red in the last stage | Ten green PIT lamps with optional white side flashes twice per second |
+
+All eight profiles cover six gears. On the 296, Mustang and 720S the recorded laps ended
+below the last sixth-gear threshold. The Temerario crossed its blue threshold for one sample
+in sixth, too briefly to confirm a matching command. Other cars can still use the regular
+FX Unleashed light data and presets.
+
+**Car tuning** can add a steady or blinking colour, alternating colours or a centre pair
+past the shift point. Set the offset in RPM or light steps.
+
+### ABS lights by car
+
+On the FX Pro, open the built-in lights editor and expand **ABS active → iRacing ABS lights by car**.
+Choose **Car lights** for each car you want to change. **Profile** keeps the usual alert and is the default.
+
+- The **Mercedes-AMG GT3** uses cyan and magenta on the top row. Choose **Car + profile sides** to keep
+  the preset's side alert as well.
+- The **911 GT3 R (992)** shows magenta and amber on the sides.
+- The **Mustang GT3** uses magenta on the top row and amber at the bottom of both sides.
+- The **720S GT3** uses the bottom green lamp on each side.
+- The **Temerario GT3** uses the top and bottom lamps on both sides in yellow.
+
+The live ABS signal applies to the whole car, so both sides light together. The display can differ from the
+cockpit when only one wheel slips. The setting belongs to the preset. Other cars keep the profile alert.
+
+### 911 headlight flash
+
+On the FX Pro, open the built-in lights editor and turn on **911 GT3 R headlight flash (iRacing)** under
+**While driving**. Each press in the 992 flashes the upper lamp on each side blue four times. The rev
+bar stays available. ABS and traction control take priority. If an alert uses either of those lamps, the
+pair skips that part of the flash sequence. The switch is off by default and is saved per preset.
+
+A compatible dashboard hides its duplicate flash while the built-in lights handle the signal. Older
+dashboards can still show their own flash.
 
 ## What's added
 
@@ -132,55 +210,6 @@ under the number, or that line breathing. With neither the number nor the name, 
 
 The Dashes tab's **Import a file…** (and dropping onto the tab) takes a zip of dashes too, such as the all-dashes pack in
 my dashes' releases: each dash in it is checked like a dash file of its own.
-
-### iRacing GT3 lights on the FX Pro
-
-In Unleashed mode, choose the car's own lights in the built-in editor. Saved overrides for a car
-or a whole-wheel pit effect can change what you see. Keep your preset or make a copy to try the
-optional signals. Side alerts such as ABS and TC take priority over the extra effects.
-
-| Car | Shift lights | Optional signal |
-| --- | --- | --- |
-| BMW M4 GT3 | Five green, five light blue, red, then two white centre lamps | Right red and magenta pair in PIT |
-| Ferrari 296 GT3 | Six adjacent lamps, then solid and flashing red | White sides in time with the white PIT row |
-| Lamborghini Huracán GT3 EVO | Ten lamps with two gaps, all cyan at the last step | Uses the profile's alerts |
-| Lamborghini Temerario GT3 | Separate blue shift and red limiter flashes per gear | White at rest, blue or red at high rpm, magenta in PIT |
-| McLaren 720S GT3 | Blue followed by red and blue with the gaps preserved | Both sides flash white twice per second in PIT |
-| Mercedes-AMG GT3 | Ten lamps in two banks, six in PIT | ABS on the top row with optional side alerts |
-| Mustang GT3 | Four green pairs and a ten-lamp blue flash | ABS on the top row and lower sides |
-| Porsche 911 GT3 R (992) | Shift pattern stays visible with the limiter on | Blue headlight signal on the upper side pair |
-
-Enable the M4, 296 and 720S switches under **Pit limiter**. The Temerario and 911 switches are under
-**While driving**. The car's gear, available telemetry and wheel timing affect the result. A very short
-flash can pass between updates. The upper gears of some cars still need visual confirmation on the FX Pro.
-
-Car tuning also supports extra stages past the shift point. Pick a steady or blinking colour, alternating
-colours or just the centre pair, and choose an offset in rpm or light steps.
-
-### ABS lights by car
-
-On the FX Pro, open the built-in lights editor and expand **ABS active → iRacing ABS lights by car**.
-Choose **Car lights** for each car you want to change. **Profile** keeps the usual alert and is the default.
-
-- The **Mercedes-AMG GT3** uses cyan and magenta on the top row. Choose **Car + profile sides** to keep
-  the preset's side alert as well.
-- The **911 GT3 R (992)** shows magenta and amber on the sides.
-- The **Mustang GT3** uses magenta on the top row and amber at the bottom of both sides.
-- The **720S GT3** uses the bottom green lamp on each side.
-- The **Temerario GT3** uses the top and bottom lamps on both sides in yellow.
-
-The live ABS signal applies to the whole car, so both sides light together. The display can differ from the
-cockpit when only one wheel slips. The setting belongs to the preset. Other cars keep the profile alert.
-
-### 911 headlight flash
-
-On the FX Pro, open the built-in lights editor and turn on **911 GT3 R headlight flash (iRacing)** under
-**While driving**. Each press in the 992 flashes the upper lamp on each side blue four times. The rev
-bar stays available. ABS and traction control take priority. If an alert uses either of those lamps, the
-pair skips that part of the flash sequence. The switch is off by default and is saved per preset.
-
-A compatible dashboard hides its duplicate flash while the built-in lights handle the signal. Older
-dashboards can still show their own flash.
 
 ### A clearer lights editor
 
