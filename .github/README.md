@@ -7,6 +7,15 @@
   Custom lights, dashboard tools and settings backups, built on FX Unleashed.
 </p>
 
+> [!IMPORTANT]
+> **We recommend the original [FX Unleashed](https://fxunleashed.com/) for most drivers.**
+> Start with the [official setup guide](https://fxunleashed.com/start/) and support
+> [ziadkadry99 and the FX Unleashed contributors on GitHub](https://github.com/fxunleashed/fx-unleashed).
+
+**Enhanced 0.8.12** is an independent fork of [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed/releases/tag/v0.8.1).
+Choose Enhanced for the full set of 12 dashboards, [iRacing GT3 light profiles](#iracing-gt3-rev-lights),
+live previews on the wheel and settings backups.
+
 <p align="center">
   <a href="https://github.com/skuldgerry/fx-unleashed-enhanced/releases/download/v0.8.12/FXUnleashed-v0.8.12.zip"><strong>Download Enhanced 0.8.12</strong></a>
   &nbsp; · &nbsp;
@@ -20,12 +29,6 @@
   <a href="../CHANGES-ENHANCED.md">Changelog</a>
 </p>
 
-**Enhanced 0.8.12** is an independent fork of [FX Unleashed 0.8.1](https://github.com/fxunleashed/fx-unleashed) by
-ziadkadry99 and contributors. It adds per-car iRacing lights, live previews on the wheel,
-dashboard ZIP imports and settings backups. [See the full changelog](../CHANGES-ENHANCED.md).
-
-[Install Enhanced](#install) · [Original FX Unleashed](https://fxunleashed.com) · [Hardware setup](../docs/setup.md)
-
 ## FX Pro dashboards
 
 The [1.2.0 pack](https://github.com/skuldgerry/fx-unleashed-dashes/releases/tag/dashes-v1.2.0) covers **11 iRacing GT3 cars and one general GT layout**.
@@ -36,12 +39,18 @@ and download a single dashboard.
 | :---: | :---: |
 | [![Temerario RACE1 with tyre data and lap timing](https://raw.githubusercontent.com/skuldgerry/fx-unleashed-dashes/dashes-v1.2.0/docs/images/lamborghini-temerario-gt3-iracing.png)](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/temerario-gt3.md) | [![Porsche RACE 2 with gear and brake bias](https://raw.githubusercontent.com/skuldgerry/fx-unleashed-dashes/dashes-v1.2.0/docs/images/porsche-911-gt3-r-iracing.png)](https://github.com/skuldgerry/fx-unleashed-dashes/blob/main/docs/911-gt3-r.md) |
 
-1. [Install Enhanced](#install) and set the FX Pro to Unleashed mode.
-2. In SimHub, choose **Dashes → Import a file…** and select the [dashboard ZIP](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/all-dashes-1.2.0.zip).
-3. Assign each screen to its car. Enable picture memory for the four-page Huracán.
-   The dashboard import preserves your light preset.
+Set the FX Pro to [Unleashed mode](../docs/setup.md). In SimHub, open **Dashes → Import a file…**
+and choose the pack for your plugin.
 
-The displays target up to 60 Hz. [Per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
+| Plugin | Dashboard pack | What to import |
+| --- | --- | --- |
+| [Official FX Unleashed 0.8.1](https://fxunleashed.com/start/) | [7 dashboards · 30 Hz](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/fx-unleashed-0.8.1-dashes-30hz-1.2.0.zip) | Extract the ZIP and select the JSON files. |
+| [Enhanced 0.8.12](#install) | [12 dashboards · up to 60 Hz](https://github.com/skuldgerry/fx-unleashed-dashes/releases/download/dashes-v1.2.0/all-dashes-1.2.0.zip) | Select the ZIP directly. |
+
+Assign each screen to its car. Enable picture memory for the four-page Huracán on either plugin.
+Importing dashboards preserves your light preset.
+
+Enhanced’s [per-field sampling](../docs/dash-format.md#sampling-in-enhanced)
 lets gear and warning updates take priority over slower readings such as tyre temperature.
 Actual refresh depends on telemetry and the connection to the wheel.
 
@@ -221,7 +230,7 @@ The **About** tab can update the plugin directly.
 ### Return to official FX Unleashed
 
 The first Enhanced launch switches the update source to this repository. Before switching back,
-export an Enhanced backup. Install the official DLL and set **About → More → Releases from**
+export an Enhanced backup. Install the [official DLL](https://github.com/fxunleashed/fx-unleashed/releases/latest) and set **About → More → Releases from**
 to `fxunleashed/fx-unleashed`. The official plugin can discard Enhanced-only settings on save,
 including button alerts, hold times, custom colours, driver number and notes.
 
